@@ -33,6 +33,11 @@ class TraceRouteModule : public ProtobufModule<meshtastic_RouteDiscovery>,
 
     const char *getNodeName(NodeNum node);
 
+    // Read-only state for UIs other than the standard screen
+    TraceRouteRunState getRunState() const { return runState; }
+    const String &getResultText() const { return resultText; }
+    const String &getBannerText() const { return bannerText; }
+
     virtual bool wantUIFrame() override { return shouldDraw(); }
     virtual Observable<const UIFrameEvent *> *getUIFrameObservable() override { return this; }
 

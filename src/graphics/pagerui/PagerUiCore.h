@@ -33,6 +33,7 @@ struct Model {
 
 enum class Key : uint8_t { Next, Prev, Press, Back, Char, Button, Cancel };
 class Settings;
+class Nodes;
 
 enum class Screen : uint8_t { Lock, Home, Messages, Nodes, Settings };
 
@@ -53,6 +54,7 @@ class App
   public:
     Model model;
     Settings *settings = nullptr; // the settings screens, when the firmware provides them
+    Nodes *nodes = nullptr;       // the node list and details
 
     void input(Key k, char c = 0);
     void tick(uint32_t nowMs);

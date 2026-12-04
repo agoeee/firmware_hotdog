@@ -169,6 +169,8 @@ class FirmwareSettings : public pagerui::SettingsBackend
 
     void randomBytes(uint8_t *buf, size_t n) override { esp_fill_random(buf, n); }
 
+    static bool send(const meshtastic_AdminMessage &m) { return deliver(m, true); }
+
   private:
     // Static: these are large, and the admin handlers below this call are already heavy on the stack
     static meshtastic_AdminMessage &message()
@@ -322,6 +324,11 @@ class FirmwareSettings : public pagerui::SettingsBackend
 };
 
 } // namespace
+
+bool pagerSendAdmin(const meshtastic_AdminMessage &m)
+{
+    return FirmwareSettings::send(m);
+}
 
 pagerui::SettingsBackend &pagerSettingsBackend()
 {

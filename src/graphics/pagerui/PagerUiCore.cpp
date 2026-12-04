@@ -1,6 +1,7 @@
 #if defined(PAGER_UI)
 #include "PagerUiCore.h"
 #include "Hotdog.h"
+#include "PagerNodes.h"
 #include "PagerSettings.h"
 #include "PagerUiDraw.h"
 #include <math.h>
@@ -120,6 +121,8 @@ void App::open(Screen s)
         model.unread = 0;
     if (s == Screen::Settings && settings)
         settings->open();
+    if (s == Screen::Nodes && nodes)
+        nodes->open();
 }
 
 void App::input(Key k, char c)
@@ -130,6 +133,14 @@ void App::input(Key k, char c)
             goHome(Trans::Back);
         else if (settings->depth() != depth)
             begin(settings->depth() > depth ? Trans::Forward : Trans::Back);
+        return;
+    }
+    if (_screen == Screen::Nodes && nodes && k != Key::Button) {
+        const int depth = nodes->depth();
+        if (!nodes->input(k, c, _now))
+            goHome(Trans::Back);
+        else if (nodes->depth() != depth)
+            begin(nodes->depth() > depth ? Trans::Forward : Trans::Back);
         return;
     }
     if (k == Key::Cancel)
@@ -192,7 +203,8 @@ void App::tick(uint32_t nowMs)
 bool App::animating() const
 {
     return _screen == Screen::Lock || _slide != 0 || _trans != Trans::None || _pending != Trans::None ||
-           (_screen == Screen::Settings && settings && settings->animating(_now));
+           (_screen == Screen::Settings && settings && settings->animating(_now)) ||
+           (_screen == Screen::Nodes && nodes && nodes->animating(_now));
 }
 
 void App::drawFrame(lgfx::LGFX_Sprite &g)
@@ -377,6 +389,10 @@ void App::drawPage(lgfx::LGFXBase &g)
 {
     if (_screen == Screen::Settings && settings) {
         settings->draw(g, _now);
+        return;
+    }
+    if (_screen == Screen::Nodes && nodes) {
+        nodes->draw(g, _now);
         return;
     }
     const char *title = _screen == Screen::Messages ? "MESSAGES" : _screen == Screen::Nodes ? "NODES" : "SETTINGS";

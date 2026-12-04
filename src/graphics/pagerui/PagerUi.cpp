@@ -8,6 +8,7 @@
 #include "MeshService.h"
 #include "NodeDB.h"
 #include "PagerAdmin.h"
+#include "PagerNodesBackend.h"
 #include "PagerSettings.h"
 #include "PagerUi.h"
 #include "PagerUiCore.h"
@@ -117,6 +118,7 @@ class PagerUiThread : public concurrency::OSThread
             _app.setFrameBuffers(from, to);
         _lastActivity = millis();
         _app.settings = new pagerui::Settings(pagerSettingsBackend());
+        _app.nodes = new pagerui::Nodes(pagerNodesBackend());
         if (inputBroker)
             _inputObserver.observe(inputBroker);
         if (textMessageModule)
