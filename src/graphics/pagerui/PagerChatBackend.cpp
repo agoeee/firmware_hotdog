@@ -30,6 +30,9 @@ using pagerui::ChatMsg;
 using pagerui::Conversation;
 
 const char *const HISTORY_FILE = "/prefs/meshdog_chats.bin";
+const char *const JOURNAL_FILE = "/prefs/meshdog_chats.log"; // changes since the history file was written
+constexpr size_t JOURNAL_MAX = 16 * 1024;                    // then the history is written whole again
+size_t journalSize = 0;
 constexpr uint32_t SAVE_AFTER_MS = 10000;            // let a burst of changes settle before writing flash
 constexpr uint32_t SIGNAL_STALE_MS = 15 * 60 * 1000; // nothing heard for this long: no bars
 
@@ -90,7 +93,7 @@ void applyReceipt(ChatMsg &m, uint8_t status, uint8_t reason)
         return; // already final
     m.status = status;
     m.reason = reason;
-    store->touch();
+    store->touch(m);
 }
 
 class MeshDogModule : public SinglePortModule
@@ -282,34 +285,91 @@ void load()
 {
     concurrency::LockGuard g(spiLock);
     File f = FSCom.open(HISTORY_FILE, FILE_O_READ);
-    if (!f)
-        return;
-    const size_t size = f.size();
-    if (size && size <= store->serializedMax() && saveBuffer) {
-        const size_t got = f.read(saveBuffer, size);
-        if (got != size || !store->deserialize(saveBuffer, size))
-            LOG_WARN("MeshDog: chat history unreadable, starting fresh");
+    if (f) {
+        const size_t size = f.size();
+        if (size && size <= store->serializedMax() && saveBuffer) {
+            const size_t got = f.read(saveBuffer, size);
+            if (got != size || !store->deserialize(saveBuffer, size)) {
+                LOG_WARN("MeshDog: chat history unreadable, starting fresh");
+                journalSize = JOURNAL_MAX + 1; // write it whole at the next save
+            }
+        }
+        f.close();
     }
-    f.close();
+    File j = FSCom.open(JOURNAL_FILE, FILE_O_READ);
+    if (j) {
+        const size_t size = j.size();
+        size_t used = 0;
+        if (size <= JOURNAL_MAX && saveBuffer)
+            used = store->replay(saveBuffer, j.read(saveBuffer, size));
+        // A cut-off or damaged end would hide anything appended after it: write everything next time
+        if (used != size)
+            journalSize = JOURNAL_MAX + 1;
+        else if (journalSize <= JOURNAL_MAX)
+            journalSize = size;
+        j.close();
+    }
     savedVersion = changedVersion = store->version();
 }
 
 uint32_t saves = 0;
 
+// Everything, replacing the history file; then the journal is no longer needed.
+bool saveAll()
+{
+    const size_t n = store->serialize(saveBuffer, store->serializedMax());
+    if (!n)
+        return false;
+    SafeFile f(HISTORY_FILE, true); // the old file stays until the new one is complete
+    f.write(saveBuffer, n);
+    if (!f.close())
+        return false;
+    concurrency::LockGuard g(spiLock);
+    if (FSCom.exists(JOURNAL_FILE))
+        FSCom.remove(JOURNAL_FILE);
+    journalSize = 0;
+    return true;
+}
+
+// Only what changed, appended to the journal.
+bool saveChanges()
+{
+    const size_t n = store->journal(saveBuffer, store->serializedMax());
+    if (!n)
+        return true;
+    concurrency::LockGuard g(spiLock);
+    File f = FSCom.open(JOURNAL_FILE, "a");
+    if (!f)
+        return false;
+    const size_t wrote = f.write(saveBuffer, n);
+    f.close();
+    journalSize += wrote;
+    return wrote == n;
+}
+
 void save()
 {
     if (!saveBuffer || wiped)
         return;
-    const size_t n = store->serialize(saveBuffer, store->serializedMax());
-    if (!n)
-        return;
-    SafeFile f(HISTORY_FILE, true); // the old file stays until the new one is complete
-    f.write(saveBuffer, n);
+    bool ok;
+    {
+        bool haveHistory;
+        {
+            concurrency::LockGuard g(spiLock);
+            haveHistory = FSCom.exists(HISTORY_FILE);
+        }
+        if (haveHistory && journalSize + store->unsavedSize() <= JOURNAL_MAX)
+            ok = saveChanges();
+        else
+            ok = saveAll();
+    }
     saves++;
-    if (f.close())
+    if (ok) {
+        store->markSaved();
         savedVersion = store->version();
-    else
+    } else {
         LOG_WARN("MeshDog: could not save chat history");
+    }
 }
 
 } // namespace

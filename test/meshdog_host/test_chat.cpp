@@ -117,7 +117,7 @@ int main()
     assert(mine && mine->status == MSG_SENDING);
     shot(a, "sending", 8000);
     mine->status = MSG_DELIVERED;
-    store.touch();
+    store.touch(*mine);
     shot(a, "delivered", 9000);
     // failure to send keeps the draft
     for (const char *p = "this will fail"; *p; p++)
@@ -138,7 +138,7 @@ int main()
     assert(f && !(f->flags & MSG_DM) && f->channel == 0);
     f->status = MSG_FAILED;
     f->reason = 3;
-    store.touch();
+    store.touch(*f);
     shot(a, "channel", 10000);
     // the 200-byte limit
     for (int i = 0; i < 230; i++)
@@ -164,6 +164,54 @@ int main()
         store.add(incoming(10000 + i, 0x2000, false, 0, "spam", 1764800000));
     assert(store.count() == ChatStore::CAP && store.at(0).id == 10100);
     assert(ChatStore::CAP * sizeof(ChatMsg) < 80000);
+
+    // The journal: a saved history plus the appended changes loads back as exactly what was in memory,
+    // through adds that push old messages out, receipts and read marks, with full rewrites now and then.
+    {
+        static uint8_t base[200000], log[200000], want[200000], got[200000];
+        size_t baseLen = store.serialize(base, sizeof(base)), logLen = 0;
+        store.markSaved();
+        srand(7);
+        for (int round = 0; round < 300; round++) {
+            const int changes = rand() % 6;
+            for (int k = 0; k < changes; k++) {
+                const int r = rand() % 3;
+                if (r == 0)
+                    store.add(incoming(30000 + round * 10 + k, 0x4000 + rand() % 5, rand() % 2, rand() % 3,
+                                       "journal message", 1764900000 + round));
+                else if (r == 1 && store.count()) {
+                    ChatMsg &m = store.at(rand() % store.count());
+                    m.status = MSG_DELIVERED;
+                    store.touch(m);
+                } else
+                    store.markRead(ChatStore::conversationOf(store.at(rand() % store.count())));
+            }
+            if (rand() % 10 == 0) { // the journal grew too big: write everything
+                baseLen = store.serialize(base, sizeof(base));
+                logLen = 0;
+            } else {
+                logLen += store.journal(log + logLen, sizeof(log) - logLen);
+            }
+            store.markSaved();
+            ChatStore loaded;
+            assert(loaded.deserialize(base, baseLen));
+            assert(loaded.replay(log, logLen) == logLen);
+            const size_t a = store.serialize(want, sizeof(want)), b = loaded.serialize(got, sizeof(got));
+            assert(a == b && memcmp(want, got, a) == 0);
+            assert(loaded.unsavedSize() == 0);
+        }
+        // Power lost in the middle of an append: everything before the cut-off record still loads
+        ChatMsg extra = incoming(39999, 0x4001, false, 0, "the last one", 1764999999);
+        store.add(extra);
+        const size_t before = logLen;
+        logLen += store.journal(log + logLen, sizeof(log) - logLen);
+        assert(logLen - before == store.unsavedSize());
+        ChatStore cut;
+        assert(cut.deserialize(base, baseLen));
+        assert(cut.replay(log, logLen - 5) == before); // the backend then writes everything at the next save
+        assert(!cut.find(39999, false));
+        store.markSaved();
+    }
 
     // random use never breaks anything
     srand(3);

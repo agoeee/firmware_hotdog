@@ -70,13 +70,16 @@ ChatStore::~ChatStore()
 
 void ChatStore::add(const ChatMsg &m)
 {
+    ChatMsg *slot;
     if (_count < CAP) {
-        _m[(_head + _count) % CAP] = m;
+        slot = &_m[(_head + _count) % CAP];
         _count++;
     } else {
-        _m[_head] = m;
+        slot = &_m[_head];
         _head = (_head + 1) % CAP;
     }
+    *slot = m;
+    slot->flags |= MSG_UNSAVED;
     _version++;
 }
 
@@ -130,7 +133,7 @@ void ChatStore::markRead(const Conversation &c)
     for (int i = 0; i < _count; i++) {
         ChatMsg &m = at(i);
         if (!(m.flags & MSG_READ) && belongs(m, c)) {
-            m.flags |= MSG_READ;
+            m.flags |= MSG_READ | MSG_UNSAVED;
             any = true;
         }
     }
@@ -142,6 +145,53 @@ size_t ChatStore::serializedMax() const
 {
     return 9 + (size_t)CAP * (HEADER + sizeof(ChatMsg::text));
 }
+
+namespace
+{
+size_t recordSize(const ChatMsg &m)
+{
+    return HEADER + (m.len < sizeof(m.text) ? m.len : sizeof(m.text) - 1);
+}
+
+void putRecord(uint8_t *buf, const ChatMsg &m)
+{
+    const size_t len = recordSize(m) - HEADER;
+    memcpy(buf, &m.id, 4);
+    memcpy(buf + 4, &m.from, 4);
+    memcpy(buf + 8, &m.peer, 4);
+    memcpy(buf + 12, &m.time, 4);
+    buf[16] = m.channel;
+    buf[17] = m.status;
+    buf[18] = m.reason;
+    buf[19] = m.flags & ~MSG_UNSAVED;
+    buf[20] = (uint8_t)len;
+    memcpy(buf + HEADER, m.text, len);
+}
+
+// Reads one record; 0 if it is cut off or damaged.
+size_t getRecord(const uint8_t *buf, size_t n, ChatMsg &m)
+{
+    if (n < HEADER)
+        return 0;
+    m = ChatMsg{};
+    memcpy(&m.id, buf, 4);
+    memcpy(&m.from, buf + 4, 4);
+    memcpy(&m.peer, buf + 8, 4);
+    memcpy(&m.time, buf + 12, 4);
+    m.channel = buf[16];
+    m.status = buf[17];
+    m.reason = buf[18];
+    m.flags = buf[19] & ~MSG_UNSAVED;
+    m.len = buf[20];
+    if (m.len >= sizeof(m.text) || HEADER + m.len > n)
+        return 0;
+    memcpy(m.text, buf + HEADER, m.len);
+    m.text[m.len] = 0;
+    return HEADER + m.len;
+}
+
+constexpr uint8_t RECORD_MARK = 0xA5; // starts each journal record
+} // namespace
 
 size_t ChatStore::serialize(uint8_t *buf, size_t n) const
 {
@@ -156,20 +206,10 @@ size_t ChatStore::serialize(uint8_t *buf, size_t n) const
     o += 4;
     for (int i = 0; i < _count; i++) {
         const ChatMsg &m = at(i);
-        const size_t len = m.len < sizeof(m.text) ? m.len : sizeof(m.text) - 1;
-        if (o + HEADER + len > n)
+        if (o + recordSize(m) > n)
             return 0;
-        memcpy(buf + o, &m.id, 4);
-        memcpy(buf + o + 4, &m.from, 4);
-        memcpy(buf + o + 8, &m.peer, 4);
-        memcpy(buf + o + 12, &m.time, 4);
-        buf[o + 16] = m.channel;
-        buf[o + 17] = m.status;
-        buf[o + 18] = m.reason;
-        buf[o + 19] = m.flags;
-        buf[o + 20] = (uint8_t)len;
-        memcpy(buf + o + HEADER, m.text, len);
-        o += HEADER + len;
+        putRecord(buf + o, m);
+        o += recordSize(m);
     }
     return o;
 }
@@ -186,28 +226,80 @@ bool ChatStore::deserialize(const uint8_t *buf, size_t n)
     size_t o = 9;
     _head = _count = 0;
     for (uint32_t i = 0; i < c; i++) {
-        if (o + HEADER > n)
+        ChatMsg m;
+        const size_t used = getRecord(buf + o, n - o, m);
+        if (!used)
             return false;
-        ChatMsg m{};
-        memcpy(&m.id, buf + o, 4);
-        memcpy(&m.from, buf + o + 4, 4);
-        memcpy(&m.peer, buf + o + 8, 4);
-        memcpy(&m.time, buf + o + 12, 4);
-        m.channel = buf[o + 16];
-        m.status = buf[o + 17];
-        m.reason = buf[o + 18];
-        m.flags = buf[o + 19];
-        m.len = buf[o + 20];
-        if (m.len >= sizeof(m.text) || o + HEADER + m.len > n)
-            return false;
-        memcpy(m.text, buf + o + HEADER, m.len);
-        m.text[m.len] = 0;
         if (m.status == MSG_SENDING) // the acknowledgement can no longer arrive
             m.status = MSG_RELAYED;
-        o += HEADER + m.len;
+        o += used;
         add(m);
     }
+    markSaved();
     return true;
+}
+
+ChatMsg *ChatStore::same(const ChatMsg &m)
+{
+    for (int i = _count - 1; i >= 0; i--) {
+        ChatMsg &s = at(i);
+        if (s.id == m.id && s.from == m.from && s.time == m.time && ((s.flags ^ m.flags) & MSG_MINE) == 0)
+            return &s;
+    }
+    return nullptr;
+}
+
+size_t ChatStore::unsavedSize() const
+{
+    size_t n = 0;
+    for (int i = 0; i < _count; i++)
+        if (at(i).flags & MSG_UNSAVED)
+            n += 1 + recordSize(at(i));
+    return n;
+}
+
+size_t ChatStore::journal(uint8_t *buf, size_t n) const
+{
+    size_t o = 0;
+    for (int i = 0; i < _count; i++) {
+        const ChatMsg &m = at(i);
+        if (!(m.flags & MSG_UNSAVED))
+            continue;
+        if (o + 1 + recordSize(m) > n)
+            return 0;
+        buf[o++] = RECORD_MARK;
+        putRecord(buf + o, m);
+        o += recordSize(m);
+    }
+    return o;
+}
+
+size_t ChatStore::replay(const uint8_t *buf, size_t n)
+{
+    size_t o = 0;
+    while (o < n && buf[o] == RECORD_MARK) {
+        ChatMsg m;
+        const size_t used = getRecord(buf + o + 1, n - o - 1, m);
+        if (!used)
+            break;
+        o += 1 + used;
+        if (m.status == MSG_SENDING)
+            m.status = MSG_RELAYED;
+        ChatMsg *s = same(m);
+        if (s)
+            *s = m;
+        else
+            add(m);
+        _version++;
+    }
+    markSaved();
+    return o;
+}
+
+void ChatStore::markSaved()
+{
+    for (int i = 0; i < _count; i++)
+        at(i).flags &= ~MSG_UNSAVED;
 }
 
 // ---- screens -------------------------------------------------------------------------

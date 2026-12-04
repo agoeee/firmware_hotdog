@@ -18,7 +18,12 @@ enum MsgStatus : uint8_t {
     MSG_DELIVERED, // the recipient acknowledged it
     MSG_FAILED,    // reason holds the routing error
 };
-enum MsgFlags : uint8_t { MSG_MINE = 1, MSG_READ = 2, MSG_DM = 4 };
+enum MsgFlags : uint8_t {
+    MSG_MINE = 1,
+    MSG_READ = 2,
+    MSG_DM = 4,
+    MSG_UNSAVED = 0x80, // changed since the last save; kept in memory only
+};
 
 struct ChatMsg {
     uint32_t id;   // packet id
@@ -58,7 +63,11 @@ class ChatStore
     int unread(const Conversation &c) const;
     int unreadTotal() const;
     void markRead(const Conversation &c);
-    void touch() { _version++; }
+    void touch(ChatMsg &m) // after changing m in place
+    {
+        m.flags |= MSG_UNSAVED;
+        _version++;
+    }
     uint32_t version() const { return _version; } // changes whenever the contents do
 
     // Saved form: a small header, then each message without its unused text bytes.
@@ -66,7 +75,16 @@ class ChatStore
     size_t serialize(uint8_t *buf, size_t n) const;
     bool deserialize(const uint8_t *buf, size_t n);
 
+    // Journal: the messages added or changed since the last save, as records to append to a log, so a
+    // save costs a few hundred bytes instead of the whole history. Replaying the log over the saved
+    // history gives the store back. A cut-off last record (power lost mid-write) is ignored.
+    size_t unsavedSize() const; // bytes journal() would write
+    size_t journal(uint8_t *buf, size_t n) const;
+    size_t replay(const uint8_t *buf, size_t n); // returns the bytes it could use
+    void markSaved(); // after journal() or serialize() reached flash
+
   private:
+    ChatMsg *same(const ChatMsg &m); // the stored copy of m, matched on what never changes
     ChatMsg *_m;
     int _head = 0, _count = 0;
     uint32_t _version = 1;
