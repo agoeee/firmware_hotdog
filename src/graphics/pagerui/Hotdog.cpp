@@ -16,7 +16,8 @@ void drawHotdog(lgfx::LGFXBase &g, int x, int ground, uint32_t ms, bool excited)
     const uint32_t white = g.color888(255, 255, 255);
     const uint32_t shoe = g.color888(61, 255, 168);
 
-    const float t = ms / 1000.0f;
+    // Wrapped at 2*pi seconds (a whole number of every cycle below) so the motion stays smooth after days of uptime
+    const float t = (ms % 6283) / 1000.0f;
     const float stride = sinf(t * 7.0f);
     const int hop = excited ? (int)(fabsf(sinf(t * 6.0f)) * 12) : (int)(fabsf(cosf(t * 7.0f)) * 3);
     const int foot = ground - 3;

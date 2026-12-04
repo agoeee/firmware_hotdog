@@ -9,16 +9,18 @@
 #include "NodeDB.h"
 #include "PagerUi.h"
 #include "PagerUiCore.h"
-#include "PowerFSM.h"
 #include "PowerStatus.h"
 #include "SPILock.h"
 #include "concurrency/OSThread.h"
 #include "gps/RTC.h"
 #include "input/InputBroker.h"
 #include "main.h"
+#include "mesh/Default.h"
 #include "mesh/Throttle.h"
 #include "modules/TextMessageModule.h"
+#include "sleep.h"
 #include <LovyanGFX.hpp>
+#include <esp_heap_caps.h>
 #include <time.h>
 
 namespace
@@ -91,18 +93,24 @@ class PagerUiThread : public concurrency::OSThread
         _canvas.setColorDepth(16);
         if (!_canvas.createSprite(pagerui::WIDTH, pagerui::HEIGHT))
             LOG_ERROR("PagerUi: no memory for the screen buffer");
+        // Copy of what the panel shows, starting black like the panel. Without it every frame is sent whole.
+        _shown = (uint16_t *)heap_caps_calloc(pagerui::WIDTH * pagerui::HEIGHT, sizeof(uint16_t), MALLOC_CAP_SPIRAM);
         _lastActivity = millis();
         if (inputBroker)
             _inputObserver.observe(inputBroker);
         if (textMessageModule)
             _textObserver.observe(textMessageModule);
+        _sleepObserver.observe(&notifyDeepSleep);
     }
 
   protected:
     int32_t runOnce() override
     {
+        if (_poweringOff)
+            return 1000;
         const uint32_t now = millis();
-        const uint32_t timeoutMs = (config.display.screen_on_secs ? config.display.screen_on_secs : 60) * 1000UL;
+        // Clamped, so an "always on" setting does not overflow into a short timeout
+        const uint32_t timeoutMs = Default::getConfiguredOrDefaultMs(config.display.screen_on_secs, 60);
         if (_awake && !_app.model.pairingPin[0] && Throttle::hasElapsed(_lastActivity, timeoutMs))
             sleepScreen();
 
@@ -119,12 +127,7 @@ class PagerUiThread : public concurrency::OSThread
         if (_dirty || _app.animating()) {
             _dirty = false;
             _app.draw(_canvas);
-            concurrency::LockGuard guard(spiLock); // the radio and SD card share this bus
-            _canvas.pushSprite(0, 0);
-            if (!_lit) {
-                _panel.setBrightness(BRIGHTNESS_DEFAULT);
-                _lit = true;
-            }
+            present();
         }
         if (!_app.animating())
             return 100;
@@ -132,6 +135,57 @@ class PagerUiThread : public concurrency::OSThread
     }
 
   private:
+    // Sends only what changed, in horizontal bands: the radio and SD card share this bus.
+    void present()
+    {
+        const uint16_t *frame = (const uint16_t *)_canvas.getBuffer();
+        if (!frame)
+            return;
+        concurrency::LockGuard guard(spiLock);
+        if (_panelAsleep) {
+            _panel.wakeup();
+            _panelAsleep = false;
+        }
+        if (_shown) {
+            constexpr int BAND = 16;
+            pagerui::Area area;
+            _panel.startWrite();
+            for (int y = 0; y < pagerui::HEIGHT; y += BAND) {
+                const int rows = pagerui::HEIGHT - y < BAND ? pagerui::HEIGHT - y : BAND;
+                if (pagerui::changedArea(frame, _shown, pagerui::WIDTH, y, rows, area)) {
+                    _panel.setClipRect(area.x, area.y, area.w, area.h);
+                    _canvas.pushSprite(0, 0);
+                }
+            }
+            _panel.clearClipRect();
+            _panel.endWrite();
+        } else {
+            _canvas.pushSprite(0, 0);
+        }
+        if (!_lit) {
+            _panel.setBrightness(BRIGHTNESS_DEFAULT);
+            _lit = true;
+        }
+    }
+
+    // Backlight off and the controller in sleep; it keeps the picture for the next wake.
+    void panelOff()
+    {
+        concurrency::LockGuard guard(spiLock);
+        _panel.setBrightness(0);
+        _panel.sleep();
+        _panelAsleep = true;
+        _lit = false;
+    }
+
+    int onDeepSleep(void *)
+    {
+        _poweringOff = true;
+        _awake = false;
+        panelOff();
+        return 0;
+    }
+
     void wake()
     {
         _lastActivity = millis();
@@ -146,10 +200,8 @@ class PagerUiThread : public concurrency::OSThread
     void sleepScreen()
     {
         _awake = false;
-        _lit = false;
         _app.lock();
-        concurrency::LockGuard guard(spiLock);
-        _panel.setBrightness(0);
+        panelOff();
     }
 
     void refreshModel()
@@ -194,6 +246,8 @@ class PagerUiThread : public concurrency::OSThread
 
     int onInput(const InputEvent *e)
     {
+        if (e->inputEvent == INPUT_BROKER_NONE && !e->kbchar)
+            return 0; // e.g. the keyboard light shortcut
         const bool wheel = e->source && strcmp(e->source, "RotaryEncoder") == 0;
         const bool wasAwake = _awake;
         wake();
@@ -255,6 +309,8 @@ class PagerUiThread : public concurrency::OSThread
     PagerPanel _panel;
     lgfx::LGFX_Sprite _canvas;
     pagerui::App _app;
+    uint16_t *_shown = nullptr;
+    CallbackObserver<PagerUiThread, void *> _sleepObserver{this, &PagerUiThread::onDeepSleep};
     CallbackObserver<PagerUiThread, const InputEvent *> _inputObserver{this, &PagerUiThread::onInput};
     CallbackObserver<PagerUiThread, const meshtastic_MeshPacket *> _textObserver{this, &PagerUiThread::onText};
     uint32_t _lastActivity = 0;
@@ -262,6 +318,8 @@ class PagerUiThread : public concurrency::OSThread
     bool _awake = true;
     bool _lit = false;
     bool _dirty = true;
+    bool _panelAsleep = false;
+    bool _poweringOff = false;
 };
 
 PagerUiThread *pagerUiThread;

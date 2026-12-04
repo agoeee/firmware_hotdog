@@ -20,29 +20,36 @@ uint32_t rgb(lgfx::LGFXBase &g, uint32_t hex)
     return g.color888((hex >> 16) & 0xFF, (hex >> 8) & 0xFF, hex & 0xFF);
 }
 
+// The built-in fonts are ASCII only: each other character shows as '?' until the emoji step.
+void ascii(const char *s, char *out, size_t size)
+{
+    size_t n = 0;
+    for (const unsigned char *p = (const unsigned char *)s; *p && n + 1 < size; p++) {
+        if (*p < 0x80)
+            out[n++] = *p < 0x20 ? ' ' : (char)*p;
+        else if (*p >= 0xC0) // first byte of a character; the rest are skipped
+            out[n++] = '?';
+    }
+    out[n] = 0;
+}
+
 void text(lgfx::LGFXBase &g, const char *s, int x, int y, uint32_t color, const lgfx::IFont *font = &fonts::Font2,
           lgfx::textdatum_t datum = lgfx::textdatum_t::top_left)
 {
     g.setFont(font);
     g.setTextDatum(datum);
     g.setTextColor(rgb(g, color));
-    g.drawString(s, x, y);
+    char clean[240];
+    ascii(s, clean, sizeof(clean));
+    g.drawString(clean, x, y);
 }
 
-// Word-wraps into at most maxLines lines. Bytes outside ASCII show as '?' until the emoji step.
+// Word-wraps into at most maxLines lines.
 void wrapped(lgfx::LGFXBase &g, const char *s, int x, int y, int w, int maxLines, uint32_t color)
 {
     char clean[240];
-    size_t n = 0;
-    for (const unsigned char *p = (const unsigned char *)s; *p && n < sizeof(clean) - 1; p++) {
-        if (*p >= 0x80) {
-            if (*p >= 0xC0)
-                clean[n++] = '?';
-        } else {
-            clean[n++] = *p < 0x20 ? ' ' : (char)*p;
-        }
-    }
-    clean[n] = 0;
+    ascii(s, clean, sizeof(clean));
+    const size_t n = strlen(clean);
     g.setFont(&fonts::Font2);
     size_t start = 0;
     for (int line = 0; line < maxLines && start < n; line++) {
@@ -68,6 +75,34 @@ void wrapped(lgfx::LGFXBase &g, const char *s, int x, int y, int w, int maxLines
     }
 }
 } // namespace
+
+bool changedArea(const uint16_t *frame, uint16_t *shown, int width, int y, int rows, Area &out)
+{
+    int left = width, right = -1, top = -1, bottom = -1;
+    for (int row = y; row < y + rows; row++) {
+        const uint16_t *now = frame + (size_t)row * width;
+        uint16_t *was = shown + (size_t)row * width;
+        if (memcmp(now, was, width * sizeof(uint16_t)) == 0)
+            continue;
+        int a = 0, b = width - 1;
+        while (now[a] == was[a])
+            a++;
+        while (now[b] == was[b])
+            b--;
+        memcpy(was + a, now + a, (b - a + 1) * sizeof(uint16_t));
+        if (a < left)
+            left = a;
+        if (b > right)
+            right = b;
+        if (top < 0)
+            top = row;
+        bottom = row;
+    }
+    if (top < 0)
+        return false;
+    out = {left, top, right - left + 1, bottom - top + 1};
+    return true;
+}
 
 void App::lock()
 {
@@ -95,8 +130,10 @@ void App::input(Key k, char c)
         // Only a wheel press unlocks (Enter is the same event): keys get pressed in pockets.
         if (k == Key::Press)
             _screen = Screen::Home;
-        else
-            _hintUntil = _now + 2500;
+        else {
+            _hint = true;
+            _hintStart = _now;
+        }
         return;
     }
     if (_screen == Screen::Home) {
@@ -127,6 +164,8 @@ void App::input(Key k, char c)
 void App::tick(uint32_t nowMs)
 {
     _now = nowMs;
+    if (_hint && nowMs - _hintStart >= 2500) // elapsed time stays right when the clock wraps
+        _hint = false;
     if (nowMs - _lastStep >= 30) {
         _lastStep = nowMs;
         _slide *= 0.65f;
@@ -158,8 +197,12 @@ void App::drawStatus(lgfx::LGFXBase &g, bool withClock)
 {
     g.fillRect(0, 0, WIDTH, 17, rgb(g, PANEL));
     g.drawFastHLine(0, 17, WIDTH, rgb(g, LINE));
-    char name[22];
-    snprintf(name, sizeof(name), "%.20s", model.name);
+    // Short enough that the name and the unread badge stay clear of the clock
+    char name[sizeof(model.name)];
+    ascii(model.name, name, sizeof(name));
+    g.setFont(&fonts::Font2);
+    for (size_t len = strlen(name); len && g.textWidth(name) > 140; len--)
+        name[len - 1] = 0;
     text(g, name, 6, 1, ACCENT);
     if (model.unread && _screen != Screen::Lock) {
         char b[16];
@@ -233,7 +276,7 @@ void App::drawLock(lgfx::LGFXBase &g)
         text(g, "set LoRa region in the app", 140, 182, AMBER);
     }
     text(g, model.date, WIDTH - 8, 182, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
-    text(g, _now < _hintUntil ? "// press the wheel to unlock" : "// meshtastic", 8, 204, ACCENT_DIM);
+    text(g, _hint ? "// press the wheel to unlock" : "// meshtastic", 8, 204, ACCENT_DIM);
 }
 
 void App::drawCard(lgfx::LGFXBase &g, int k)

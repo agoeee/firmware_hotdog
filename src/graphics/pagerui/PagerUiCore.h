@@ -32,6 +32,15 @@ struct Model {
 enum class Key : uint8_t { Next, Prev, Press, Back, Char, Button };
 enum class Screen : uint8_t { Lock, Home, Messages, Nodes, Settings };
 
+// A rectangle of the screen that needs sending to the panel.
+struct Area {
+    int x, y, w, h;
+};
+
+// Compares rows [y, y + rows) of a 16-bit frame with what the panel last got. Returns false if nothing
+// changed; otherwise sets out to the smallest rectangle holding the changes and records them in shown.
+bool changedArea(const uint16_t *frame, uint16_t *shown, int width, int y, int rows, Area &out);
+
 class App
 {
   public:
@@ -60,7 +69,8 @@ class App
     float _slide = 0;
     uint32_t _now = 0;
     uint32_t _lastStep = 0;
-    uint32_t _hintUntil = 0;
+    uint32_t _hintStart = 0;
+    bool _hint = false;
 };
 
 } // namespace pagerui
