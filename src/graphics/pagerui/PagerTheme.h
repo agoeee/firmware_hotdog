@@ -11,6 +11,7 @@ using MascotFn = void (*)(lgfx::LGFXBase &g, int x, int ground, uint32_t ms, boo
 struct Theme {
     const char *name;
     uint32_t bg, panel, line, accent, accentDim, text, dim, amber, red;
+    uint32_t daySky, cloud; // the lock screen from 6 am to 6 pm
     MascotFn mascot;
     const char *const *quips;
     int quipCount;

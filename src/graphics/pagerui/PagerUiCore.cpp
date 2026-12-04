@@ -264,11 +264,29 @@ void App::drawStatus(lgfx::LGFXBase &g, bool withClock)
 void App::drawLock(lgfx::LGFXBase &g)
 {
     const int ground = 170;
-    // moon and hills
-    g.fillCircle(404, 46, 15, rgb(g, TEXT));
-    g.fillCircle(398, 42, 13, rgb(g, BG));
-    for (int i = 0; i < 24; i++)
-        g.drawPixel((i * 97 + 31) % WIDTH, 22 + (i * 53) % 70, rgb(g, DIM));
+    // Daytime from 6 am to 6 pm: a lighter sky, the sun and two clouds; otherwise the moon and stars
+    if (model.hour >= 6 && model.hour < 18) {
+        const Theme &th = theme();
+        g.fillRect(0, 18, WIDTH, ground - 18, rgb(g, th.daySky));
+        for (int i = 0; i < 8; i++) {
+            const float a = i * 0.785398f;
+            g.drawWideLine(404 + cosf(a) * 20, 46 + sinf(a) * 20, 404 + cosf(a) * 27, 46 + sinf(a) * 27, 1.5f,
+                           rgb(g, ACCENT));
+        }
+        g.fillCircle(404, 46, 15, rgb(g, ACCENT));
+        const int drift = (int)((_now / 400) % (WIDTH + 120)); // clouds move slowly across
+        for (int c = 0; c < 2; c++) {
+            const int cx = (drift + c * 260) % (WIDTH + 120) - 60, cy = 40 + c * 22;
+            g.fillRoundRect(cx, cy, 56, 14, 7, rgb(g, th.cloud));
+            g.fillCircle(cx + 20, cy + 2, 10, rgb(g, th.cloud));
+            g.fillCircle(cx + 34, cy + 1, 8, rgb(g, th.cloud));
+        }
+    } else {
+        g.fillCircle(404, 46, 15, rgb(g, TEXT));
+        g.fillCircle(398, 42, 13, rgb(g, BG));
+        for (int i = 0; i < 24; i++)
+            g.drawPixel((i * 97 + 31) % WIDTH, 22 + (i * 53) % 70, rgb(g, DIM));
+    }
     const int hx[] = {-20, 90, 160, 240, 330, 400, 500};
     const int hy[] = {170, 92, 134, 76, 142, 108, 160};
     for (int i = 0; i < 6; i++) {

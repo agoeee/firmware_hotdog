@@ -24,6 +24,7 @@ struct Model {
     char pairingPin[8] = ""; // non-empty while a phone is pairing
     int battery = -1;        // percent, -1 unknown
     int signal = -1;         // bars 1-4, -1 nothing heard lately
+    int8_t hour = -1;        // local hour 0-23, -1 if the time is unknown (shows night)
     bool charging = false;
     bool gpsFix = false;
     bool btConnected = false;

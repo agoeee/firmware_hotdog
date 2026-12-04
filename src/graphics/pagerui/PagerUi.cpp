@@ -503,10 +503,12 @@ class PagerUiThread : public concurrency::OSThread
         m.unread = pagerChatStore().unreadTotal();
 
         const uint32_t local = getValidTime(RTCQualityDevice, true);
+        m.hour = -1;
         if (local) {
             const time_t t = local;
             struct tm parts;
             gmtime_r(&t, &parts);
+            m.hour = (int8_t)parts.tm_hour;
             if (config.display.use_12h_clock) {
                 const int h = parts.tm_hour % 12;
                 snprintf(m.clock, sizeof(m.clock), "%d:%02d", h ? h : 12, parts.tm_min);

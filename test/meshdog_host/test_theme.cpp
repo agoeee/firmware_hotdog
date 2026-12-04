@@ -39,6 +39,10 @@ int main()
     a.tick(t);
     a.drawFrame(c);
     save("th_lock.ppm");
+    a.model.hour = 13;
+    a.drawFrame(c);
+    save("th_lock_day.ppm");
+    a.model.hour = -1;
     a.tick(t = 4100); // a quip
     a.drawFrame(c);
     save("th_lock_quip.ppm");

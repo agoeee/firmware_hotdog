@@ -38,6 +38,18 @@ int main()
     a.model.nodesOnline = 12;
     assert(a.screen() == Screen::Lock);
     shot(a, "lock.ppm", 500);
+    // daytime from 6 am to 6 pm: a different sky; unknown time stays night
+    {
+        static uint16_t night[480 * 222];
+        memcpy(night, c.getBuffer(), sizeof(night));
+        a.model.hour = 9;
+        shot(a, "lock_day.ppm", 500);
+        assert(memcmp(night, c.getBuffer(), sizeof(night)) != 0);
+        a.model.hour = 18; // 6 pm is night again
+        shot(a, "lock_evening.ppm", 500);
+        assert(memcmp(night, c.getBuffer(), sizeof(night)) == 0);
+        a.model.hour = -1;
+    }
     // keys and wheel turns must not unlock
     a.input(Key::Next);
     a.input(Key::Char, 'm');
