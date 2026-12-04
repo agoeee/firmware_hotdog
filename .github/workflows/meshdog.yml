@@ -10,7 +10,7 @@ on:
       - ".github/workflows/meshdog.yml"
 
 permissions:
-  contents: read
+  contents: write # to publish each build from hotdog-ui as a release
 
 # A newer push replaces a build that is still running
 concurrency:
@@ -79,3 +79,32 @@ jobs:
           name: tlora-pager-meshdog
           path: .pio/build/tlora-pager-meshdog/*.bin
           if-no-files-found: error
+      # Each build of hotdog-ui becomes a release: a public download that never expires, no account needed
+      - name: Publish release
+        if: github.ref == 'refs/heads/hotdog-ui' && github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir=.pio/build/tlora-pager-meshdog
+          update=$(find "$dir" -maxdepth 1 -name 'firmware-*.bin' ! -name '*.factory.bin' | head -n 1)
+          factory=$(find "$dir" -maxdepth 1 -name 'firmware-*.factory.bin' | head -n 1)
+          [ -n "$update" ] && [ -n "$factory" ] || { echo "::error title=Release::firmware files not found"; exit 1; }
+          version=$(basename "$update" .bin); version=${version#firmware-tlora-pager-meshdog-}
+          tag="meshdog-$version-${GITHUB_SHA::7}"
+          cat > notes.md <<NOTES
+          MeshDog for the LilyGo T-LoRa Pager, built from ${GITHUB_SHA::7}. Unofficial; not supported by the Meshtastic project.
+
+          **Which file**
+          - Pager already runs Meshtastic or MeshDog: \`$(basename "$update")\` at **0x10000** (settings are kept)
+          - Coming from MeshCore or other firmware, or not sure: **Erase Flash**, then \`$(basename "$factory")\` at **0x0**
+
+          **How**
+          1. Open https://espressif.github.io/esptool-js/ in Chrome or Edge.
+          2. Plug the pager in by USB and click **Connect** (if it does not appear, hold BOOT while plugging in).
+          3. Add the file at the address above and click **Program**, then reset the pager.
+          4. On a fresh install, set **Settings > LoRa > Region** before it will transmit.
+          NOTES
+          sed -i 's/^          //' notes.md
+          gh release create "$tag" "$update" "$factory" --target "$GITHUB_SHA" --title "MeshDog $version (${GITHUB_SHA::7})" \
+            --notes-file notes.md --latest

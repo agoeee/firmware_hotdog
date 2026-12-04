@@ -15,14 +15,22 @@ It keeps everything Meshtastic does over the radio and works with the usual phon
 
 ## Getting it
 
-Every push to the `hotdog-ui` branch is built by GitHub Actions ("Build MeshDog"). Open the latest successful run and download the artifact.
+Download the newest build from **[Releases](https://github.com/agoeee/firmware_hotdog/releases/latest)**. No account needed. Each release has two files:
 
 | File | When to use it | Flash at |
 | --- | --- | --- |
-| `firmware-tlora-pager-meshdog-<version>.factory.bin` | First install, or after erasing the flash | `0x0` |
-| `firmware-tlora-pager-meshdog-<version>.bin` | Updating a pager that already runs Meshtastic or MeshDog | `0x10000` |
+| `firmware-tlora-pager-meshdog-<version>.bin` | The pager already runs Meshtastic or MeshDog (settings are kept) | `0x10000` |
+| `firmware-tlora-pager-meshdog-<version>.factory.bin` | Coming from MeshCore or other firmware, or not sure: erase the flash first | `0x0` |
 
-Flash with the [Meshtastic web flasher](https://flasher.meshtastic.org) (custom firmware) or `esptool.py`. To build it yourself: `pio run -e tlora-pager-meshdog`.
+## Flashing
+
+1. Open [ESP Tool](https://espressif.github.io/esptool-js/) in Chrome or Edge.
+2. Plug the pager in by USB and click **Connect**. If it does not appear, hold BOOT while plugging it in.
+3. For the factory file, click **Erase Flash** first.
+4. Add the file at the address from the table and click **Program**, then reset the pager.
+5. On a fresh install, set **Settings > LoRa > Region**; the radio does not transmit until a region is set.
+
+Do not update from the Meshtastic app: that installs stock Meshtastic and removes MeshDog. To build it yourself: `pio run -e tlora-pager-meshdog`.
 
 ## Licence
 
