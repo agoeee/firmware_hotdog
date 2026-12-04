@@ -36,6 +36,7 @@ constexpr uint32_t SIGNAL_STALE_MS = 15 * 60 * 1000; // nothing heard for this l
 pagerui::ChatStore *store;
 uint32_t savedVersion = 0, changedVersion = 0, changedAt = 0;
 uint8_t *saveBuffer;
+bool wiped = false; // a reset cleared flash and a restart is coming: write nothing more
 
 // Signal: link margin of recent packets heard over the radio, averaged
 float marginAvg = 0;
@@ -294,7 +295,6 @@ void load()
 }
 
 uint32_t saves = 0;
-bool wiped = false; // a reset cleared flash and a restart is coming: write nothing more
 
 void save()
 {
