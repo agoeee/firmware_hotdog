@@ -9,7 +9,10 @@
 #include "NodeDB.h"
 #include "PagerAdmin.h"
 #include "PagerChatBackend.h"
+#include "PagerTheme.h"
 #include "PowerStatus.h"
+#include "SPILock.h"
+#include "SafeFile.h"
 #include "airtime.h"
 #include "gps/RTC.h"
 #include "main.h"
@@ -58,10 +61,13 @@ class FirmwareSettings : public pagerui::SettingsBackend
         out.fixed.latitude_i = localPosition.latitude_i;
         out.fixed.longitude_i = localPosition.longitude_i;
         out.fixed.altitude = localPosition.altitude;
+        out.uiTheme = (uint8_t)pagerui::themeId();
     }
 
     bool apply(const Staged &live, const Staged &st, char *msg, size_t n) override
     {
+        if (live.uiTheme != st.uiTheme) // ours alone: no admin message, no restart
+            pagerStoreTheme(st.uiTheme);
         // Check everything encodes first, so a failure never leaves half the changes applied
         bool restart = false;
         if (!send(live, st, false, restart, msg, n))
@@ -335,6 +341,35 @@ class FirmwareSettings : public pagerui::SettingsBackend
 };
 
 } // namespace
+
+namespace
+{
+const char *const UI_FILE = "/prefs/meshdog_ui.bin";
+constexpr uint8_t UI_MAGIC = 0x4D; // 'M'
+} // namespace
+
+void pagerLoadTheme()
+{
+    uint8_t b[2] = {0, 0};
+    {
+        concurrency::LockGuard g(spiLock);
+        File f = FSCom.open(UI_FILE, FILE_O_READ);
+        if (f) {
+            f.read(b, sizeof(b));
+            f.close();
+        }
+    }
+    pagerui::setTheme(b[0] == UI_MAGIC ? b[1] : pagerui::THEME_HOTDOG);
+}
+
+void pagerStoreTheme(int id)
+{
+    pagerui::setTheme(id);
+    const uint8_t b[2] = {UI_MAGIC, (uint8_t)pagerui::themeId()};
+    SafeFile f(UI_FILE, true);
+    f.write(b, sizeof(b));
+    f.close();
+}
 
 bool pagerSendAdmin(const meshtastic_AdminMessage &m)
 {

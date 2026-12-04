@@ -26,6 +26,7 @@ struct Staged {
     meshtastic_Channel channel[CHANNELS];
     char ringtone[231];
     meshtastic_Position fixed; // used while config.position.fixed_position is on
+    uint8_t uiTheme;           // MeshDog's own: the look, applied without a restart
 };
 
 enum class FK : uint8_t {

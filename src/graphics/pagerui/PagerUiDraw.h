@@ -8,8 +8,8 @@
 namespace pagerui
 {
 
-constexpr uint32_t BG = 0x060a09, PANEL = 0x0b120e, LINE = 0x16241c, ACCENT = 0x3dffa8;
-constexpr uint32_t ACCENT_DIM = 0x1f6f4e, TEXT = 0xb9d4c6, DIM = 0x5f8074, AMBER = 0xe6b955, RED = 0xff6b5e;
+// The current theme's palette (PagerTheme.cpp)
+extern uint32_t BG, PANEL, LINE, ACCENT, ACCENT_DIM, TEXT, DIM, AMBER, RED;
 
 inline uint32_t rgb(lgfx::LGFXBase &g, uint32_t hex)
 {

@@ -1,6 +1,6 @@
 #if defined(PAGER_UI)
 #include "PagerTransitions.h"
-#include "Hotdog.h"
+#include "PagerTheme.h"
 #include "PagerUiCore.h"
 #include "PagerUiDraw.h"
 #include <math.h>
@@ -59,7 +59,7 @@ struct Palette {
     uint16_t bg, panel, dim, accentDim, accent, white, mustard;
     Palette()
         : bg(raw(BG)), panel(raw(PANEL)), dim(raw(DIM)), accentDim(raw(ACCENT_DIM)), accent(raw(ACCENT)), white(raw(0xffffff)),
-          mustard(raw(0xffd628))
+          mustard(raw(theme().edge))
     {
     }
 };
@@ -131,9 +131,11 @@ void slide(lgfx::LGFX_Sprite &g, uint16_t *out, const uint16_t *A, const uint16_
         g.drawFastVLine(edge, 0, H, rgb(g, ACCENT_DIM));
 }
 
-// The torn edge behind the running hot dog: a mustard zigzag.
+// The torn edge behind the running mascot: a zigzag, or a smooth wave for the snake.
 int zig(int y)
 {
+    if (theme().wavyEdge)
+        return (int)lroundf(sinf(y * 0.11f) * 6);
     const int k = (y / 6) & 1, f = y % 6;
     return k ? f * 2 - 6 : 6 - f * 2;
 }
@@ -148,7 +150,7 @@ void hotdogRun(lgfx::LGFX_Sprite &g, uint16_t *out, const uint16_t *A, const uin
         const int x = (int)(MASCOT_X + (W - MASCOT_X + 60) * u);
         for (int i = 0; i < 4 && u > 0.1f; i++)
             g.drawFastHLine(x - 40 - i * 14, MASCOT_GROUND - 70 + i * 16, 20 + i * 6, rgb(g, ACCENT_DIM));
-        drawHotdog(g, x, MASCOT_GROUND, ms * 3, false);
+        drawMascot(g, x, MASCOT_GROUND, ms * 3, false);
         return;
     }
     // then sprints back in from the left, dragging the new screen behind it
@@ -179,7 +181,7 @@ void hotdogRun(lgfx::LGFX_Sprite &g, uint16_t *out, const uint16_t *A, const uin
             g.fillCircle(x - 18 - (int)(age * 50), ground - 2 - (int)(age * 14), 2 + (int)(age * 3), rgb(g, DIM));
         }
     if (x > -50 && x < W + 50)
-        drawHotdog(g, x, ground, ms * 3, false); // three times the pace of its stroll
+        drawMascot(g, x, ground, ms * 3, false); // three times the pace of its stroll
 }
 
 void groundPound(lgfx::LGFX_Sprite &g, uint16_t *out, const uint16_t *A, const uint16_t *B, float p, uint32_t ms, uint32_t frame,
@@ -229,7 +231,7 @@ void groundPound(lgfx::LGFX_Sprite &g, uint16_t *out, const uint16_t *A, const u
             const int dir = i & 1 ? 1 : -1;
             g.fillCircle(cx + shx + dir * (int)(20 + d), ground - 3 - (int)(hashf(i + 9) * 12), 3, rgb(g, DIM));
         }
-    drawHotdog(g, cx + shx, gy + shy + (landing ? 4 : 0), ms, landing);
+    drawMascot(g, cx + shx, gy + shy + (landing ? 4 : 0), ms, landing);
 }
 
 } // namespace
@@ -255,7 +257,7 @@ void composeTransition(Trans t, lgfx::LGFX_Sprite &g, const uint16_t *from, cons
     uint16_t *out = (uint16_t *)g.getBuffer();
     if (!out)
         return;
-    static const Palette c;
+    const Palette c; // the theme can change between transitions
     switch (t) {
     case Trans::Forward:
         slide(g, out, from, to, p, false);

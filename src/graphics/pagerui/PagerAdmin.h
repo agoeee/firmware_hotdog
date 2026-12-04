@@ -6,4 +6,6 @@
 pagerui::SettingsBackend &pagerSettingsBackend();
 // Hands an admin message to this node as if a phone sent it. False if it does not fit a packet.
 bool pagerSendAdmin(const meshtastic_AdminMessage &m);
+void pagerLoadTheme();        // the saved theme, or the hot dog; call once flash is mounted
+void pagerStoreTheme(int id); // switch theme now and remember it
 #endif

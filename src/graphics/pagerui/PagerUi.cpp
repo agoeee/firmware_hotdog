@@ -12,6 +12,7 @@
 #include "PagerMap.h"
 #include "PagerNodesBackend.h"
 #include "PagerSettings.h"
+#include "PagerTheme.h"
 #include "PagerTiles.h"
 #include "PagerUi.h"
 #include "PagerUiCore.h"
@@ -91,6 +92,7 @@ void setupDisplay()
 {
     if (sharedPanel)
         return;
+    pagerLoadTheme(); // before the boot screen, so the right mascot greets
     sharedPanel = new PagerPanel();
     {
         concurrency::LockGuard guard(spiLock);
@@ -193,6 +195,11 @@ class PagerUiThread : public concurrency::OSThread
             return 200;
 
         _app.tick(now);
+        if (pagerui::themeId() != _theme) { // a new look: every pixel changes, so send the next frame whole
+            _theme = pagerui::themeId();
+            _fullFrame = true;
+            _dirty = true;
+        }
         if (_dirty || _app.animating()) {
             _dirty = false;
             _app.drawFrame(_canvas);
@@ -413,6 +420,7 @@ class PagerUiThread : public concurrency::OSThread
     bool _panelAsleep = false;
     bool _poweringOff = false;
     bool _fullFrame = true;
+    int _theme = pagerui::themeId();
 };
 
 PagerUiThread *pagerUiThread;

@@ -5,6 +5,7 @@
 #include "PagerMap.h"
 #include "PagerNodes.h"
 #include "PagerSettings.h"
+#include "PagerTheme.h"
 #include "PagerUiDraw.h"
 #include <math.h>
 #include <stdio.h>
@@ -85,7 +86,7 @@ void drawSplash(lgfx::LGFXBase &g, const char *status, const char *version)
     g.drawFastHLine(0, ground, WIDTH, rgb(g, ACCENT_DIM));
     for (int i = 0; i < 24; i++)
         g.drawPixel((i * 97 + 31) % WIDTH, 10 + (i * 53) % 60, rgb(g, DIM));
-    drawHotdog(g, 120, ground, 1000, false); // a moment with the eyes open
+    drawMascot(g, 120, ground, 1000, false); // a moment with the eyes open
 
     g.setTextSize(1.5f);
     text(g, "MeshDog", 220, 40, ACCENT, &fonts::Font4);
@@ -365,17 +366,16 @@ void App::drawLock(lgfx::LGFXBase &g)
 
     const bool excited = model.unread > 0;
     if (!_hideMascot) // the screen-change animation is drawing it instead
-        drawHotdog(g, MASCOT_X, MASCOT_GROUND, _now, excited);
+        drawMascot(g, MASCOT_X, MASCOT_GROUND, _now, excited);
 
     const char *say = nullptr;
-    static const char *const QUIPS[] = {"relish the signal", "i'm on a roll", "mustard the courage", "frankly, all clear",
-                                        "ketchup with me later"};
+    const Theme &th = theme();
     if (excited)
-        say = "hot off the mesh!";
+        say = th.excited;
     else if (model.battery >= 0 && model.battery <= 15 && !model.charging)
-        say = "i'm running cold...";
+        say = th.cold;
     else if ((_now / 4000) % 3 == 0)
-        say = QUIPS[(_now / 12000) % 5];
+        say = th.quips[(_now / 12000) % th.quipCount];
     if (say && !_hideMascot) {
         g.setFont(&fonts::Font2);
         const int w = g.textWidth(say) + 16;

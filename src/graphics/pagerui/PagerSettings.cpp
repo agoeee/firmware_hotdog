@@ -132,6 +132,7 @@ template <size_t N> constexpr uint8_t count(const Choice (&)[N])
 constexpr Choice C_PRECISION[] = {{0, "Off"},      {32, "Precise"}, {19, "~45 m"},    {18, "~90 m"},
                                   {17, "~180 m"},  {16, "~365 m"},  {15, "~730 m"},   {14, "~1.5 km"},
                                   {13, "~2.9 km"}, {12, "~5.8 km"}, {11, "~11.7 km"}, {10, "~23.3 km"}};
+constexpr Choice C_THEME[] = {{0, "Hot dog"}, {1, "Black mamba"}};
 constexpr Choice C_SECONDARY_ROLE[] = {{0, "Disabled"}, {2, "Secondary"}};
 constexpr int PSK_NEW_128 = 100, PSK_NEW_256 = 101;
 constexpr int PSK_KEEP = -1;
@@ -228,11 +229,14 @@ bool beaconBroadcast(const Staged &s, int)
 }
 
 const Field F_ROOT[] = {
-    F_ACT("Save changes", ACT_SAVE), F_LINK("User", P_USER),         F_LINK("LoRa radio", P_LORA),
-    F_LINK("Channels", P_CHANNELS),  F_LINK("Device", P_DEVICE),     F_LINK("Position", P_POSITION),
-    F_LINK("Power", P_POWER),        F_LINK("Display", P_DISPLAY),   F_LINK("Bluetooth", P_BLUETOOTH),
-    F_LINK("Network", P_NETWORK),    F_LINK("Security", P_SECURITY), F_LINK("Modules", P_MODULES),
-    F_LINK("Maintenance", P_MAINT),  F_LINK("About", P_ABOUT),
+    F_ACT("Save changes", ACT_SAVE), F_ENUM("Theme", uiTheme, C_THEME).note("the look and the mascot"),
+    F_LINK("User", P_USER),          F_LINK("LoRa radio", P_LORA),
+    F_LINK("Channels", P_CHANNELS),  F_LINK("Device", P_DEVICE),
+    F_LINK("Position", P_POSITION),  F_LINK("Power", P_POWER),
+    F_LINK("Display", P_DISPLAY),    F_LINK("Bluetooth", P_BLUETOOTH),
+    F_LINK("Network", P_NETWORK),    F_LINK("Security", P_SECURITY),
+    F_LINK("Modules", P_MODULES),    F_LINK("Maintenance", P_MAINT),
+    F_LINK("About", P_ABOUT),
 };
 
 const Field F_USER[] = {
