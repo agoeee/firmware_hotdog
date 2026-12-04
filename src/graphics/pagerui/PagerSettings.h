@@ -149,6 +149,7 @@ enum InfoId : int {
     INFO_DIAG_STACK,
     INFO_DIAG_SAVES,
     INFO_BT_NAME,
+    INFO_WIFI_IP,
 };
 
 class SettingsBackend

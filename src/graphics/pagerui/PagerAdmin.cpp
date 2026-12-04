@@ -19,6 +19,9 @@
 #include "main.h"
 #include "mesh-pb-constants.h"
 #include <esp_random.h>
+#if HAS_WIFI
+#include <WiFi.h>
+#endif
 #include <string.h>
 
 #if !MESHTASTIC_EXCLUDE_EXTERNALNOTIFICATION
@@ -133,6 +136,18 @@ class FirmwareSettings : public pagerui::SettingsBackend
             break;
         case pagerui::INFO_NODE_ID:
             snprintf(buf, n, "!%08x", (unsigned)nodeDB->getNodeNum());
+            break;
+        case pagerui::INFO_WIFI_IP: // live, so you can watch it connect
+#if HAS_WIFI
+            if (!config.network.wifi_enabled || !config.network.wifi_ssid[0])
+                snprintf(buf, n, "no network set");
+            else if (WiFi.status() == WL_CONNECTED)
+                snprintf(buf, n, "%s  %d dBm", WiFi.localIP().toString().c_str(), (int)WiFi.RSSI());
+            else
+                snprintf(buf, n, "connecting...");
+#else
+            snprintf(buf, n, "no WiFi");
+#endif
             break;
         case pagerui::INFO_BT_NAME: // what phones see; follows the short name
             snprintf(buf, n, "%s", getDeviceName());
