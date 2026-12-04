@@ -11,17 +11,33 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces a build that is still running
+concurrency:
+  group: hotdog-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install platformio
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio/.cache
+          key: pio-hotdog-${{ hashFiles('platformio.ini', 'variants/esp32*/**/*.ini') }}
+      # Same version the upstream Meshtastic CI uses
+      - run: pip install platformio==6.2.0
+      # pioarduino core 6.2.0.post1 fails the platform's own ">=6.2.0" check halfway
+      # through the build: https://github.com/pioarduino/platform-espressif32/issues/563
+      - name: Hold pioarduino core at 6.2.0
+        run: |
+          echo "pioarduino==6.2.0" > "$RUNNER_TEMP/constraints.txt"
+          echo "UV_CONSTRAINT=$RUNNER_TEMP/constraints.txt" >> "$GITHUB_ENV"
       - name: Build firmware
         shell: bash
         run: pio run -e tlora-pager-hotdog 2>&1 | tee build.log
@@ -31,12 +47,12 @@ jobs:
         shell: bash
         run: |
           [ -f build.log ] || exit 0
-          msg=$( { grep -E -A3 'error:|Error [0-9]|undefined reference' build.log | head -n 60; echo ---; tail -n 15 build.log; } )
+          msg=$( { grep -E -A3 'error:|Error:|IncompatiblePlatform|undefined reference|region .* overflowed' build.log | head -n 60; echo ---; grep -B25 -m1 -E '^\*\*\* ' build.log | tail -n 25; } )
           msg=${msg//'%'/'%25'}
           msg=${msg//$'\r'/'%0D'}
           msg=${msg//$'\n'/'%0A'}
           echo "::error title=Build errors::$msg"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tlora-pager-hotdog
           path: .pio/build/tlora-pager-hotdog/*.bin
