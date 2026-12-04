@@ -93,6 +93,12 @@ struct Fake : NodesBackend {
                     break;
                 }
     }
+    int scans = 0;
+    void scan(char *note, size_t sz) override
+    {
+        scans++;
+        snprintf(note, sz, "asked nearby nodes to reply");
+    }
     void traceroute(uint32_t num, char *buf, size_t sz) override
     {
         snprintf(buf, sz, "%s", acts ? "Base Camp > Summit Relay (6.2dB)\nSummit Relay > Ridge Runner 1 (-3.0dB)" : "");
@@ -117,6 +123,14 @@ int main()
     NodeInfo first;
     fake.find(nodes.selectedNode(), first, false);
     assert(first.favorite);
+    // "Scan for nodes" sits above the first node
+    a.input(Key::Prev);
+    assert(nodes.selectedNode() == 0);
+    a.input(Key::Press);
+    assert(fake.scans == 1 && strstr(nodes.notice(), "nearby"));
+    shot(a, "scan", 5100);
+    a.input(Key::Next);
+    assert(nodes.selectedNode() == first.num);
     a.input(Key::Next);
     NodeInfo second;
     fake.find(nodes.selectedNode(), second, false);

@@ -238,6 +238,8 @@ const Field F_ROOT[] = {
     F_LINK("Network", P_NETWORK),    F_LINK("Security", P_SECURITY),
     F_LINK("Modules", P_MODULES),    F_LINK("Maintenance", P_MAINT),
     F_LINK("About", P_ABOUT),
+    F_ACT("Restart", ACT_REBOOT).ask(),
+    F_ACT("Shut down", ACT_SHUTDOWN).ask(),
 };
 
 const Field F_USER[] = {

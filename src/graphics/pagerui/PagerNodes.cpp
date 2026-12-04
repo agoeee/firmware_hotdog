@@ -101,7 +101,8 @@ void Nodes::open()
     _detail = false;
     _confirmRemove = false;
     _filter[0] = 0;
-    _index = _top = 0;
+    _index = 1; // the first node; "scan for nodes" is row 0
+    _top = 0;
     _refreshed = false;
 }
 
@@ -110,7 +111,8 @@ void Nodes::refresh(uint32_t now)
 {
     _refreshedAt = now;
     _refreshed = true;
-    const uint32_t keep = _count ? _nums[_index] : 0;
+    const bool onScan = _refreshed && _index == 0;
+    const uint32_t keep = _count && _index > 0 && _index <= _count ? _nums[_index - 1] : 0;
     const uint32_t t = _backend.now();
     uint32_t *heard = _heard;
     uint8_t *fav = _fav;
@@ -145,12 +147,14 @@ void Nodes::refresh(uint32_t now)
         heard[j + 1] = h;
         fav[j + 1] = f;
     }
-    // Keep the selection on the same node as the order changes
-    _index = 0;
-    for (int i = 0; i < _count; i++)
-        if (_nums[i] == keep)
-            _index = i;
-    keepVisible(_top, _index, ROWS, _count);
+    // Keep the selection on the same node as the order changes (rows are 1-based: row 0 is the scan)
+    if (!onScan) {
+        _index = _count ? 1 : 0;
+        for (int i = 0; i < _count; i++)
+            if (_nums[i] == keep)
+                _index = i + 1;
+    }
+    keepVisible(_top, _index, ROWS, _count + 1);
 }
 
 // The detail page: facts about the node, then what can be done with it.
@@ -293,13 +297,17 @@ bool Nodes::input(Key k, char c, uint32_t now)
             _detail = false;
         return true; // rows are clamped when drawn, since their number depends on the node
     }
-    if (k == Key::Next && _index + 1 < _count) {
+    if (k == Key::Next && _index < _count) {
         _index++;
     } else if (k == Key::Prev && _index > 0) {
         _index--;
-    } else if (k == Key::Press && _count) {
+    } else if (k == Key::Press && _index == 0) {
+        char note[64];
+        _backend.scan(note, sizeof(note));
+        _notice.say(note, now);
+    } else if (k == Key::Press && _index <= _count) {
         _detail = true;
-        _detailNum = _nums[_index];
+        _detailNum = _nums[_index - 1];
         _dIndex = _dTop = 0;
     } else if (k == Key::Char) {
         // Typing filters the list by name
@@ -307,7 +315,8 @@ bool Nodes::input(Key k, char c, uint32_t now)
         if (len + 1 < sizeof(_filter) && c != ' ') {
             _filter[len] = c;
             _filter[len + 1] = 0;
-            _index = _top = 0;
+            _index = 1;
+            _top = 0;
             refresh(now);
         }
     } else if (k == Key::DeleteWord) {
@@ -319,7 +328,7 @@ bool Nodes::input(Key k, char c, uint32_t now)
     } else if (k == Key::Back || k == Key::Cancel) {
         return false;
     }
-    keepVisible(_top, _index, ROWS);
+    keepVisible(_top, _index, ROWS, _count + 1);
     return true;
 }
 
@@ -338,17 +347,26 @@ void Nodes::drawList(lgfx::LGFXBase &g, uint32_t now)
     g.drawFastHLine(0, 42, WIDTH, rgb(g, LINE));
 
     if (!_count) {
-        text(g, _filter[0] ? "no node matches" : "no other nodes heard yet", WIDTH / 2, 100, DIM, &fonts::Font2,
+        text(g, _filter[0] ? "no node matches" : "no other nodes heard yet", WIDTH / 2, 110, DIM, &fonts::Font2,
              lgfx::textdatum_t::top_center);
     }
     const uint32_t t = _backend.now();
     NodeInfo n;
-    for (int r = 0; r < ROWS && _top + r < _count; r++) {
-        const int i = _top + r;
-        if (!_backend.find(_nums[i], n, false))
-            continue;
+    for (int r = 0; r < ROWS && _top + r <= _count; r++) {
+        const int row = _top + r;
         const int y = LIST_Y + r * ROW_H;
-        const bool sel = i == _index;
+        const bool sel = row == _index;
+        if (row == 0) { // ask the mesh who is around
+            if (sel)
+                rowHighlight(g, y, ROW_H);
+            g.drawRoundRect(8, y, 44, 17, 4, rgb(g, ACCENT));
+            text(g, "scan", 30, y + 1, ACCENT, &fonts::Font2, lgfx::textdatum_t::top_center);
+            text(g, "Scan for nodes", 60, y + 1, sel ? TEXT : ACCENT);
+            text(g, "nearby nodes reply", WIDTH - 12, y + 1, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+            continue;
+        }
+        if (!_backend.find(_nums[row - 1], n, false))
+            continue;
         if (sel)
             rowHighlight(g, y, ROW_H);
         // badge with the short name
@@ -376,7 +394,7 @@ void Nodes::drawList(lgfx::LGFXBase &g, uint32_t now)
         snprintf(right, sizeof(right), "%s   %s", hops, when);
         text(g, right, WIDTH - 12, y + 1, online ? DIM : LINE, &fonts::Font2, lgfx::textdatum_t::top_right);
     }
-    scrollBar(g, LIST_Y, ROW_H, ROWS, _count, _top);
+    scrollBar(g, LIST_Y, ROW_H, ROWS, _count + 1, _top);
     text(g, "press: details   type: find   backspace: back", WIDTH / 2, 190, ACCENT_DIM, &fonts::Font2,
          lgfx::textdatum_t::top_center);
 }

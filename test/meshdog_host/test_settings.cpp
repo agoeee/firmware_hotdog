@@ -205,8 +205,12 @@ int main()
     keys(a, Key::Back, 2);
 
     // Maintenance actions ask first
-    keys(a, Key::Next, 20); // About is last; Maintenance just before
+    keys(a, Key::Next, 20); // the last rows: Maintenance, About, Restart, Shut down
     keys(a, Key::Prev);
+    a.input(Key::Press); // Restart, straight from the top level, asks first
+    assert(fake.actions == 0);
+    a.input(Key::Back);
+    keys(a, Key::Prev, 2);
     a.input(Key::Press);
     a.input(Key::Press); // Reboot
     shot(a, "confirm_reboot", 2100);

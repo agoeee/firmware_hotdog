@@ -49,6 +49,8 @@ class NodesBackend
     virtual void act(uint32_t num, NodeAction a, char *note, size_t n) = 0;
     // The latest traceroute to num, or "" if none: one line per hop, separated by '\n'.
     virtual void traceroute(uint32_t num, char *buf, size_t n) = 0;
+    // Broadcasts our node info asking every node in range to answer with theirs. Note says what happened.
+    virtual void scan(char *note, size_t n) = 0;
 };
 
 class Nodes
@@ -77,7 +79,7 @@ class Nodes
 
     // For tests
     int shown() const { return _count; }
-    uint32_t selectedNode() const { return _count ? _nums[_index] : 0; }
+    uint32_t selectedNode() const { return _index > 0 && _index <= _count ? _nums[_index - 1] : 0; }
     const char *notice() const { return _notice.text; }
 
   private:

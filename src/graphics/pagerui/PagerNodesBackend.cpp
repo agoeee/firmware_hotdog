@@ -10,6 +10,7 @@
 #include "gps/RTC.h"
 #include "main.h"
 #include "mesh-pb-constants.h"
+#include "mesh/Throttle.h"
 #if !MESHTASTIC_EXCLUDE_GPS
 #include "modules/PositionModule.h"
 #endif
@@ -184,6 +185,26 @@ class FirmwareNodes : public pagerui::NodesBackend
             snprintf(note, n, "could not do that");
     }
 
+    void scan(char *note, size_t n) override
+    {
+#if !MESHTASTIC_EXCLUDE_NODEINFO
+        // The firmware sends this at most once a minute; say so rather than appear to do nothing
+        if (lastScan && Throttle::isWithinTimespanMs(lastScan, 60 * 1000)) {
+            const uint32_t left = 60 - (millis() - lastScan) / 1000;
+            snprintf(note, n, "scanned just now - try again in %u s", (unsigned)(left ? left : 1));
+            return;
+        }
+        if (nodeInfoModule && nodeInfoModule->sendOurNodeInfo(NODENUM_BROADCAST, true, 0, true)) {
+            lastScan = millis();
+            snprintf(note, n, "asked nearby nodes to reply - they appear as they answer");
+        } else {
+            snprintf(note, n, "could not send the scan");
+        }
+#else
+        snprintf(note, n, "node info is not in this build");
+#endif
+    }
+
     void traceroute(uint32_t num, char *buf, size_t n) override
     {
         buf[0] = 0;
@@ -244,6 +265,7 @@ class FirmwareNodes : public pagerui::NodesBackend
     }
 
     uint32_t _traced = 0;
+    uint32_t lastScan = 0; // millis() of the last scan, 0 if none
     char _route[240] = "";
     bool _haveRoute = false;
 };
