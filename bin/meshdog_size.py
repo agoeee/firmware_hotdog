@@ -29,6 +29,7 @@ FLASH = set("tTrRwWvV")
 RAM = set("dDbBsS")
 flash, ram = collections.Counter(), collections.Counter()
 syms = []
+ramSyms = []
 for line in out.splitlines():
     m = re.match(r"^[0-9a-f]+ ([0-9a-f]+) (\w) (.+)$", line)
     if not m:
@@ -40,6 +41,7 @@ for line in out.splitlines():
         syms.append((size, group, name))
     elif kind in RAM:
         ram[group] += size
+        ramSyms.append((size, group, name))
 
 print(f"Flash by part (code and constants), {sum(flash.values()) / 1024:.0f} KB named:")
 for g, n in flash.most_common():
@@ -49,4 +51,7 @@ for g, n in ram.most_common(12):
     print(f"  {n / 1024:8.1f} KB  {g}")
 print(f"Largest {top} symbols in flash:")
 for size, group, name in sorted(syms, reverse=True)[:top]:
+    print(f"  {size / 1024:7.1f} KB  [{group}] {name[:110]}")
+print("Largest 25 static RAM users:")
+for size, group, name in sorted(ramSyms, reverse=True)[:25]:
     print(f"  {size / 1024:7.1f} KB  [{group}] {name[:110]}")
