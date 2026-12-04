@@ -8,6 +8,7 @@
 #include "MeshService.h"
 #include "NodeDB.h"
 #include "PagerAdmin.h"
+#include "PagerChatBackend.h"
 #include "PowerStatus.h"
 #include "airtime.h"
 #include "gps/RTC.h"
@@ -158,6 +159,16 @@ class FirmwareSettings : public pagerui::SettingsBackend
         case pagerui::INFO_ADMIN_KEYS:
             snprintf(buf, n, "%u set", (unsigned)config.security.admin_key_count);
             break;
+        case pagerui::INFO_SIGNAL: {
+            float snr;
+            int rssi;
+            const int bars = pagerSignalBars(&snr, &rssi);
+            if (bars < 0)
+                snprintf(buf, n, "nothing heard lately");
+            else
+                snprintf(buf, n, "%d of 4  SNR %.1f dB  RSSI %d dBm", bars, snr, rssi);
+            break;
+        }
         case pagerui::INFO_MANAGED:
             snprintf(buf, n, "%s", config.security.is_managed ? "yes - settings locked here" : "no");
             break;

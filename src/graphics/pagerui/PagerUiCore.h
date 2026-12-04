@@ -11,6 +11,9 @@ constexpr int WIDTH = 480;
 constexpr int HEIGHT = 222;
 constexpr int MASCOT_X = 240, MASCOT_GROUND = 170; // where the hot dog stands on the lock screen
 
+// Bars (1-4) from the average link margin (SNR above the decode limit, dB) and RSSI (dBm).
+int signalBars(float margin, int rssi);
+
 // What the screens show; filled in by the firmware side.
 struct Model {
     char name[40] = "MeshDog";
@@ -22,6 +25,7 @@ struct Model {
     char lastFrom[40] = "";
     char lastText[240] = "";
     int battery = -1; // percent, -1 unknown
+    int signal = -1;  // bars 1-4, -1 nothing heard lately
     bool charging = false;
     bool gpsFix = false;
     bool btConnected = false;
@@ -34,6 +38,7 @@ struct Model {
 enum class Key : uint8_t { Next, Prev, Press, Back, Char, Button, Cancel };
 class Settings;
 class Nodes;
+class Chats;
 
 enum class Screen : uint8_t { Lock, Home, Messages, Nodes, Settings };
 
@@ -55,6 +60,7 @@ class App
     Model model;
     Settings *settings = nullptr; // the settings screens, when the firmware provides them
     Nodes *nodes = nullptr;       // the node list and details
+    Chats *chats = nullptr;       // conversations
 
     void input(Key k, char c = 0);
     void tick(uint32_t nowMs);

@@ -189,6 +189,7 @@ int Nodes::detailRows(const NodeInfo &n, char labels[][24], char values[][64], i
     };
     const uint32_t t = _backend.now();
     char b[48];
+    row("Send message", true, "%s", n.unmessageable ? "not accepted" : "");
     row("Traceroute", true, "%s", "");
     row("Request position", true, "%s", "");
     row("Request user info", true, "%s", "");
@@ -268,12 +269,16 @@ void Nodes::activateDetail(uint32_t now)
         _detail = false;
         return;
     }
-    static const NodeAction acts[] = {
-        NodeAction::Traceroute, NodeAction::RequestPosition, NodeAction::RequestInfo, NodeAction::Favorite,
-        NodeAction::Mute,       NodeAction::Ignore,          NodeAction::Remove};
+    static const NodeAction acts[] = {NodeAction::Message,     NodeAction::Traceroute, NodeAction::RequestPosition,
+                                      NodeAction::RequestInfo, NodeAction::Favorite,   NodeAction::Mute,
+                                      NodeAction::Ignore,      NodeAction::Remove};
     if (_dIndex >= (int)(sizeof(acts) / sizeof(acts[0])))
         return; // an information row
     const NodeAction a = acts[_dIndex];
+    if (a == NodeAction::Message) {
+        _chatRequest = _detailNum;
+        return;
+    }
     if (a == NodeAction::Remove && !_confirmRemove) {
         _confirmRemove = true;
         return;

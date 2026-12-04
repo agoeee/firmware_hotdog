@@ -137,6 +137,7 @@ enum InfoId : int {
     INFO_ADMIN_KEYS,
     INFO_STORAGE,
     INFO_MANAGED,
+    INFO_SIGNAL,
 };
 
 class SettingsBackend

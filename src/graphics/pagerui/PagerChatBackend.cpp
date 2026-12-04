@@ -1,0 +1,317 @@
+// Chats and signal strength for MeshDog: sends and receives text, follows delivery receipts,
+// keeps history in flash, and measures how well the radio hears the mesh.
+#include "configuration.h"
+
+#if defined(PAGER_UI)
+#include "Channels.h"
+#include "FSCommon.h"
+#include "MeshRadio.h"
+#include "MeshService.h"
+#include "NodeDB.h"
+#include "PagerChatBackend.h"
+#include "PagerSettingsChoices.h"
+#include "SPILock.h"
+#include "SafeFile.h"
+#include "SinglePortModule.h"
+#include "gps/RTC.h"
+#include "main.h"
+#include "mesh-pb-constants.h"
+#include "meshUtils.h"
+#include <esp_heap_caps.h>
+#include <new>
+#include <string.h>
+#include <time.h>
+
+namespace
+{
+using pagerui::ChatMsg;
+using pagerui::Conversation;
+
+const char *const HISTORY_FILE = "/prefs/meshdog_chats.bin";
+constexpr uint32_t SAVE_AFTER_MS = 5000;             // let a burst of changes settle before writing flash
+constexpr uint32_t SIGNAL_STALE_MS = 15 * 60 * 1000; // nothing heard for this long: no bars
+
+pagerui::ChatStore *store;
+uint32_t savedVersion = 0, changedVersion = 0, changedAt = 0;
+uint8_t *saveBuffer;
+
+// Signal: link margin of recent packets heard over the radio, averaged
+float marginAvg = 0;
+int rssiAvg = 0;
+uint32_t lastHeardMs = 0;
+bool heardAny = false;
+float lastSnr = 0;
+int lastRssi = 0;
+
+// The decode limit for the spreading factor in use (Semtech's figures, 2.5 dB per step)
+float snrFloor()
+{
+    uint8_t sf = (uint8_t)config.lora.spread_factor;
+    if (config.lora.use_preset) {
+        float bw;
+        uint8_t cr;
+        modemPresetToParams(config.lora.modem_preset, false, bw, sf, cr);
+    }
+    if (sf < 5 || sf > 12)
+        sf = 11;
+    return -2.5f * (sf - 4);
+}
+
+void heard(float snr, int rssi)
+{
+    const float margin = snr - snrFloor();
+    if (!heardAny || millis() - lastHeardMs > SIGNAL_STALE_MS) {
+        marginAvg = margin;
+        rssiAvg = rssi;
+    } else {
+        marginAvg = marginAvg * 0.6f + margin * 0.4f; // about the last four packets
+        rssiAvg = (rssiAvg * 6 + rssi * 4) / 10;
+    }
+    heardAny = true;
+    lastHeardMs = millis();
+    lastSnr = snr;
+    lastRssi = rssi;
+}
+
+class MeshDogModule : public SinglePortModule
+{
+  public:
+    MeshDogModule() : SinglePortModule("MeshDog", meshtastic_PortNum_TEXT_MESSAGE_APP) {}
+
+    meshtastic_MeshPacket *allocText() { return allocDataPacket(); }
+
+  protected:
+    // Sees every packet: notes the signal of those heard over our radio, and wants only delivery receipts
+    bool wantPacket(const meshtastic_MeshPacket *p) override
+    {
+        if (p->has_rx_rssi && !p->via_mqtt && !isFromUs(p))
+            heard(p->rx_snr, p->rx_rssi);
+        return p->which_payload_variant == meshtastic_MeshPacket_decoded_tag &&
+               p->decoded.portnum == meshtastic_PortNum_ROUTING_APP && p->decoded.request_id && isToUs(p);
+    }
+
+    ProcessMessage handleReceived(const meshtastic_MeshPacket &mp) override
+    {
+        ChatMsg *m = store ? store->find(mp.decoded.request_id, true) : nullptr;
+        if (!m)
+            return ProcessMessage::CONTINUE;
+        meshtastic_Routing r = meshtastic_Routing_init_default;
+        if (!pb_decode_from_bytes(mp.decoded.payload.bytes, mp.decoded.payload.size, meshtastic_Routing_fields, &r))
+            return ProcessMessage::CONTINUE;
+        if (m->status == pagerui::MSG_DELIVERED)
+            return ProcessMessage::CONTINUE; // already final
+        if (r.which_variant == meshtastic_Routing_error_reason_tag && r.error_reason != meshtastic_Routing_Error_NONE) {
+            m->status = pagerui::MSG_FAILED;
+            m->reason = (uint8_t)r.error_reason;
+        } else if ((m->flags & pagerui::MSG_DM) && mp.from == m->peer) {
+            m->status = pagerui::MSG_DELIVERED;
+        } else {
+            m->status = pagerui::MSG_RELAYED; // a broadcast heard, or a DM passed on by a relay
+        }
+        store->touch();
+        return ProcessMessage::CONTINUE;
+    }
+};
+
+MeshDogModule *module;
+
+bool sendsAsPki(const meshtastic_NodeInfoLite *node)
+{
+    return node && node->num != nodeDB->getNodeNum() && nodeInfoLiteHasUser(node) && node->public_key.size == 32;
+}
+
+class FirmwareChats : public pagerui::ChatBackend
+{
+  public:
+    uint32_t ourNum() override { return nodeDB->getNodeNum(); }
+    uint32_t now() override { return getValidTime(RTCQualityDevice); }
+
+    void clock(uint32_t t, char *buf, size_t n) override
+    {
+        // The local offset is the difference between local and UTC time now
+        const uint32_t utc = getValidTime(RTCQualityDevice), local = getValidTime(RTCQualityDevice, true);
+        const time_t lt = (time_t)t + (time_t)((int64_t)local - (int64_t)utc);
+        struct tm when, today;
+        gmtime_r(&lt, &when);
+        const time_t ln = local;
+        gmtime_r(&ln, &today);
+        char hm[12];
+        if (config.display.use_12h_clock)
+            snprintf(hm, sizeof(hm), "%d:%02d", when.tm_hour % 12 ? when.tm_hour % 12 : 12, when.tm_min);
+        else
+            snprintf(hm, sizeof(hm), "%02d:%02d", when.tm_hour, when.tm_min);
+        if (when.tm_yday == today.tm_yday && when.tm_year == today.tm_year) {
+            snprintf(buf, n, "%s", hm);
+        } else {
+            char day[8];
+            strftime(day, sizeof(day), "%a", &when);
+            snprintf(buf, n, "%s %s", day, hm);
+        }
+    }
+
+    bool channelName(int index, char *buf, size_t n) override
+    {
+        if (index < 0 || index >= (int)channels.getNumChannels())
+            return false;
+        const meshtastic_Channel &ch = channels.getByIndex(index);
+        if (index > 0 && ch.role == meshtastic_Channel_Role_DISABLED)
+            return false;
+        snprintf(buf, n, "%s", channels.getName(index));
+        return true;
+    }
+
+    bool nodeName(uint32_t num, char *sn, size_t sl, char *ln, size_t ll) override
+    {
+        sn[0] = ln[0] = 0;
+        const meshtastic_NodeInfoLite *node = nodeDB->getMeshNode(num);
+        if (!node)
+            return false;
+        snprintf(sn, sl, "%s", node->short_name);
+        snprintf(ln, ll, "%s", node->long_name);
+        return true;
+    }
+
+    uint32_t send(const Conversation &c, const char *text, char *why, size_t n) override
+    {
+        if (c.dm && config.device.role == meshtastic_Config_DeviceConfig_Role_TAK_TRACKER) {
+            snprintf(why, n, "DMs are off in TAK Tracker mode");
+            return 0;
+        }
+        const meshtastic_NodeInfoLite *node = c.dm ? nodeDB->getMeshNode(c.peer) : nullptr;
+        if (c.dm && node && (node->bitfield & NODEINFO_BITFIELD_IS_UNMESSAGABLE_MASK)) {
+            snprintf(why, n, "this node does not take messages");
+            return 0;
+        }
+        meshtastic_MeshPacket *p = module ? module->allocText() : nullptr;
+        if (!p) {
+            snprintf(why, n, "no room to send right now");
+            return 0;
+        }
+        p->to = c.dm ? c.peer : NODENUM_BROADCAST;
+        p->channel = c.dm ? (node ? node->channel : 0) : c.channel;
+        p->want_ack = true;
+        p->decoded.dest = p->to;
+        if (c.dm && sendsAsPki(node)) { // private, with the node's own key
+            p->pki_encrypted = true;
+            p->channel = 0;
+        }
+        const size_t len = strnlen(text, sizeof(p->decoded.payload.bytes));
+        memcpy(p->decoded.payload.bytes, text, len);
+        p->decoded.payload.size = len;
+        const uint32_t id = p->id;
+        service->sendToMesh(p, RX_SRC_LOCAL, true); // true: the phone sees it too
+        return id;
+    }
+
+    const char *failure(uint8_t reason) override
+    {
+        for (const auto &e : pagerui::C_ROUTING_ERROR)
+            if (e.value == reason)
+                return e.label;
+        return "error";
+    }
+};
+
+void load()
+{
+    concurrency::LockGuard g(spiLock);
+    File f = FSCom.open(HISTORY_FILE, FILE_O_READ);
+    if (!f)
+        return;
+    const size_t size = f.size();
+    if (size && size <= store->serializedMax() && saveBuffer) {
+        const size_t got = f.read(saveBuffer, size);
+        if (got != size || !store->deserialize(saveBuffer, size))
+            LOG_WARN("MeshDog: chat history unreadable, starting fresh");
+    }
+    f.close();
+    savedVersion = changedVersion = store->version();
+}
+
+void save()
+{
+    if (!saveBuffer)
+        return;
+    const size_t n = store->serialize(saveBuffer, store->serializedMax());
+    if (!n)
+        return;
+    SafeFile f(HISTORY_FILE);
+    f.write(saveBuffer, n);
+    if (f.close())
+        savedVersion = store->version();
+    else
+        LOG_WARN("MeshDog: could not save chat history");
+}
+
+} // namespace
+
+pagerui::ChatStore &pagerChatStore()
+{
+    if (!store) {
+        // The store and its save buffer are large, so they live in PSRAM
+        void *mem = heap_caps_malloc(sizeof(pagerui::ChatStore), MALLOC_CAP_SPIRAM);
+        store = mem ? new (mem) pagerui::ChatStore() : new pagerui::ChatStore();
+        saveBuffer = (uint8_t *)heap_caps_malloc(store->serializedMax(), MALLOC_CAP_SPIRAM);
+        module = new MeshDogModule();
+        load();
+    }
+    return *store;
+}
+
+pagerui::ChatBackend &pagerChatBackend()
+{
+    static FirmwareChats backend;
+    return backend;
+}
+
+void pagerChatReceived(const meshtastic_MeshPacket &p)
+{
+    if (!store || isFromUs(&p))
+        return;
+    const bool dm = !isBroadcast(p.to) && isToUs(&p);
+    ChatMsg m{};
+    m.id = p.id;
+    m.from = p.from;
+    m.peer = dm ? p.from : 0;
+    m.channel = p.channel;
+    m.time = p.rx_time ? p.rx_time : getValidTime(RTCQualityDevice);
+    m.status = pagerui::MSG_RECEIVED;
+    m.flags = dm ? pagerui::MSG_DM : 0;
+    const size_t len = p.decoded.payload.size < sizeof(m.text) - 1 ? p.decoded.payload.size : sizeof(m.text) - 1;
+    memcpy(m.text, p.decoded.payload.bytes, len);
+    m.text[len] = 0;
+    m.len = (uint8_t)strlen(m.text);
+    if (store->find(m.id, false) && m.id) // the same packet again, e.g. by another route
+        return;
+    store->add(m);
+}
+
+void pagerChatService(uint32_t nowMs)
+{
+    if (!store)
+        return;
+    if (store->version() != changedVersion) {
+        changedVersion = store->version();
+        changedAt = nowMs;
+    }
+    if (savedVersion != changedVersion && nowMs - changedAt >= SAVE_AFTER_MS)
+        save();
+}
+
+void pagerChatFlush()
+{
+    if (store && savedVersion != store->version())
+        save();
+}
+
+int pagerSignalBars(float *snr, int *rssi)
+{
+    if (!heardAny || millis() - lastHeardMs > SIGNAL_STALE_MS)
+        return -1;
+    if (snr)
+        *snr = lastSnr;
+    if (rssi)
+        *rssi = lastRssi;
+    return pagerui::signalBars(marginAvg, rssiAvg);
+}
+#endif

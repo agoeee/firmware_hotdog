@@ -1,0 +1,133 @@
+// Chats: channel and direct-message conversations, with delivery status and saved history.
+// Builds on a PC as well as the device (no Arduino or firmware calls).
+#pragma once
+#include "PagerUiCore.h"
+#include <stddef.h>
+#include <stdint.h>
+
+namespace pagerui
+{
+
+constexpr int TEXT_MAX = 200; // bytes per message, as the phone apps allow
+
+enum MsgStatus : uint8_t {
+    MSG_RECEIVED,
+    MSG_SENDING,   // waiting for an acknowledgement
+    MSG_RELAYED,   // another node passed it on (a broadcast heard, or a DM on its way)
+    MSG_DELIVERED, // the recipient acknowledged it
+    MSG_FAILED,    // reason holds the routing error
+};
+enum MsgFlags : uint8_t { MSG_MINE = 1, MSG_READ = 2, MSG_DM = 4 };
+
+struct ChatMsg {
+    uint32_t id;   // packet id
+    uint32_t from; // sender
+    uint32_t peer; // a DM's other node; 0 for a channel
+    uint32_t time; // seconds since 1970, 0 if the clock was unknown
+    uint8_t channel;
+    uint8_t status;
+    uint8_t reason;
+    uint8_t flags;
+    uint8_t len;
+    char text[TEXT_MAX + 34]; // received messages can be a little longer than ours
+};
+
+struct Conversation {
+    bool dm;
+    uint32_t peer;   // node, for a DM
+    uint8_t channel; // channel index, for a channel
+    bool operator==(const Conversation &o) const { return dm == o.dm && (dm ? peer == o.peer : channel == o.channel); }
+};
+
+// The newest messages, oldest dropped first. Lives in PSRAM on the device.
+class ChatStore
+{
+  public:
+    static constexpr int CAP = 300;
+    ChatStore();
+    ~ChatStore();
+
+    void add(const ChatMsg &m);
+    ChatMsg *find(uint32_t id, bool mine);
+    int count() const { return _count; }
+    const ChatMsg &at(int i) const { return _m[(_head + i) % CAP]; } // 0 is the oldest
+    ChatMsg &at(int i) { return _m[(_head + i) % CAP]; }
+    static bool belongs(const ChatMsg &m, const Conversation &c);
+    static Conversation conversationOf(const ChatMsg &m);
+    int unread(const Conversation &c) const;
+    int unreadTotal() const;
+    void markRead(const Conversation &c);
+    void touch() { _version++; }
+    uint32_t version() const { return _version; } // changes whenever the contents do
+
+    // Saved form: a small header, then each message without its unused text bytes.
+    size_t serializedMax() const;
+    size_t serialize(uint8_t *buf, size_t n) const;
+    bool deserialize(const uint8_t *buf, size_t n);
+
+  private:
+    ChatMsg *_m;
+    int _head = 0, _count = 0;
+    uint32_t _version = 1;
+};
+
+class ChatBackend
+{
+  public:
+    virtual ~ChatBackend() = default;
+    virtual uint32_t ourNum() = 0;
+    virtual uint32_t now() = 0;                                   // seconds since 1970, 0 if unknown
+    virtual void clock(uint32_t t, char *buf, size_t n) = 0;      // "9:41" or "Tue 9:41" in the user's settings
+    virtual bool channelName(int index, char *buf, size_t n) = 0; // false for a disabled channel
+    virtual bool nodeName(uint32_t num, char *shortName, size_t sn, char *longName, size_t ln) = 0;
+    // Sends text and returns the packet id, or 0 with why set.
+    virtual uint32_t send(const Conversation &c, const char *text, char *why, size_t n) = 0;
+    virtual const char *failure(uint8_t reason) = 0; // a routing error in a few words
+};
+
+class Chats
+{
+  public:
+    Chats(ChatStore &store, ChatBackend &backend) : _store(store), _backend(backend) {}
+
+    void open();
+    void openConversation(const Conversation &c);
+    bool input(Key k, char c, uint32_t now); // false: leave the messages screen
+    void draw(lgfx::LGFXBase &g, uint32_t now);
+    bool animating(uint32_t now) const;
+    int depth() const { return _inChat ? 1 : 0; }
+
+    // For tests
+    int conversations() const { return _convCount; }
+    const char *draft() const { return _draft; }
+    const char *notice() const { return _notice; }
+    bool inChat() const { return _inChat; }
+
+  private:
+    void listConversations();
+    void title(const Conversation &c, char *buf, size_t n);
+    void drawList(lgfx::LGFXBase &g, uint32_t now);
+    void drawChat(lgfx::LGFXBase &g, uint32_t now);
+    void sendDraft(uint32_t now);
+    void say(const char *msg, uint32_t now);
+
+    ChatStore &_store;
+    ChatBackend &_backend;
+
+    static constexpr int MAX_CONV = 48;
+    Conversation _conv[MAX_CONV];
+    uint32_t _convLast[MAX_CONV];
+    int _convCount = 0;
+    int _index = 0, _top = 0;
+
+    bool _inChat = false;
+    Conversation _cur{};
+    int _scroll = 0; // messages hidden below the bottom, for reading back
+    char _draft[TEXT_MAX + 1] = "";
+
+    char _notice[64] = "";
+    uint32_t _noticeAt = 0;
+    bool _noticeOn = false;
+};
+
+} // namespace pagerui

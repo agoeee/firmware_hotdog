@@ -8,6 +8,7 @@
 #include "MeshService.h"
 #include "NodeDB.h"
 #include "PagerAdmin.h"
+#include "PagerChatBackend.h"
 #include "PagerNodesBackend.h"
 #include "PagerSettings.h"
 #include "PagerUi.h"
@@ -119,11 +120,13 @@ class PagerUiThread : public concurrency::OSThread
         _lastActivity = millis();
         _app.settings = new pagerui::Settings(pagerSettingsBackend());
         _app.nodes = new pagerui::Nodes(pagerNodesBackend());
+        _app.chats = new pagerui::Chats(pagerChatStore(), pagerChatBackend());
         if (inputBroker)
             _inputObserver.observe(inputBroker);
         if (textMessageModule)
             _textObserver.observe(textMessageModule);
         _sleepObserver.observe(&notifyDeepSleep);
+        _rebootObserver.observe(&notifyReboot);
     }
 
   protected:
@@ -143,6 +146,11 @@ class PagerUiThread : public concurrency::OSThread
             refreshModel();
             _dirty = true;
         }
+        pagerChatService(now);                            // saves history once changes settle, screen on or off
+        if (pagerChatStore().version() != _chatVersion) { // a message, or a delivery receipt
+            _chatVersion = pagerChatStore().version();
+            _dirty = true;
+        }
         if (!_awake)
             return 200;
 
@@ -156,7 +164,10 @@ class PagerUiThread : public concurrency::OSThread
             return 100;
         if (_app.transitioning())
             return 10; // as fast as the panel takes frames
-        return _app.screen() == pagerui::Screen::Lock ? 80 : 30;
+        if (_app.screen() == pagerui::Screen::Lock)
+            return 80;
+        // Home slides its cards; elsewhere only a cursor blinks or a notice times out
+        return _app.screen() == pagerui::Screen::Home ? 30 : 250;
     }
 
   private:
@@ -207,8 +218,15 @@ class PagerUiThread : public concurrency::OSThread
         _lit = false;
     }
 
+    int onReboot(void *)
+    {
+        pagerChatFlush();
+        return 0;
+    }
+
     int onDeepSleep(void *)
     {
+        pagerChatFlush();
         _poweringOff = true;
         _awake = false;
         panelOff();
@@ -247,6 +265,8 @@ class PagerUiThread : public concurrency::OSThread
             m.charging = powerStatus->getIsCharging();
         }
         m.gpsFix = gpsStatus && gpsStatus->getHasLock();
+        m.signal = pagerSignalBars();
+        m.unread = pagerChatStore().unreadTotal();
 
         const uint32_t local = getValidTime(RTCQualityDevice, true);
         if (local) {
@@ -329,8 +349,8 @@ class PagerUiThread : public concurrency::OSThread
         else
             snprintf(m.lastFrom, sizeof(m.lastFrom), "!%08x", (unsigned)p->from);
         snprintf(m.lastText, sizeof(m.lastText), "%.*s", (int)p->decoded.payload.size, (const char *)p->decoded.payload.bytes);
-        if (_app.screen() != pagerui::Screen::Messages)
-            m.unread++;
+        pagerChatReceived(*p);
+        m.unread = pagerChatStore().unreadTotal();
         if (!isMutedForPacket(*p))
             wake();
         _dirty = true;
@@ -342,6 +362,8 @@ class PagerUiThread : public concurrency::OSThread
     pagerui::App _app;
     uint16_t *_shown = nullptr;
     CallbackObserver<PagerUiThread, void *> _sleepObserver{this, &PagerUiThread::onDeepSleep};
+    CallbackObserver<PagerUiThread, void *> _rebootObserver{this, &PagerUiThread::onReboot};
+    uint32_t _chatVersion = 0;
     CallbackObserver<PagerUiThread, const InputEvent *> _inputObserver{this, &PagerUiThread::onInput};
     CallbackObserver<PagerUiThread, const meshtastic_MeshPacket *> _textObserver{this, &PagerUiThread::onText};
     uint32_t _lastActivity = 0;

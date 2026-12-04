@@ -32,7 +32,7 @@ struct NodeInfo {
     char status[81] = "";
 };
 
-enum class NodeAction : uint8_t { Traceroute, RequestPosition, RequestInfo, Favorite, Mute, Ignore, Remove };
+enum class NodeAction : uint8_t { Message, Traceroute, RequestPosition, RequestInfo, Favorite, Mute, Ignore, Remove };
 
 class NodesBackend
 {
@@ -60,6 +60,13 @@ class Nodes
     void draw(lgfx::LGFXBase &g, uint32_t now);
     bool animating(uint32_t now) const;
     int depth() const { return _detail ? 1 : 0; }
+    // A node whose chat the user asked to open, once; 0 if none
+    uint32_t takeChatRequest()
+    {
+        const uint32_t n = _chatRequest;
+        _chatRequest = 0;
+        return n;
+    }
 
     // For tests
     int shown() const { return _count; }
@@ -88,6 +95,7 @@ class Nodes
     uint32_t _detailNum = 0;
     int _dIndex = 0, _dTop = 0;
     bool _confirmRemove = false;
+    uint32_t _chatRequest = 0;
 
     char _notice[64] = "";
     uint32_t _noticeAt = 0;

@@ -1,6 +1,7 @@
 #if defined(PAGER_UI)
 #include "PagerUiCore.h"
 #include "Hotdog.h"
+#include "PagerChat.h"
 #include "PagerNodes.h"
 #include "PagerSettings.h"
 #include "PagerUiDraw.h"
@@ -101,6 +102,14 @@ void App::lock()
     _pending = _trans = Trans::None;
 }
 
+int signalBars(float margin, int rssi)
+{
+    int bars = margin >= 10 ? 4 : margin >= 5 ? 3 : margin >= 0 ? 2 : 1;
+    if (rssi < -120 && bars > 2) // near the noise floor however clean the packet
+        bars = 2;
+    return bars;
+}
+
 void App::goLock()
 {
     lock();
@@ -117,7 +126,9 @@ void App::open(Screen s)
 {
     begin(Trans::Forward);
     _screen = s;
-    if (s == Screen::Messages)
+    if (s == Screen::Messages && chats)
+        chats->open();
+    else if (s == Screen::Messages)
         model.unread = 0;
     if (s == Screen::Settings && settings)
         settings->open();
@@ -141,6 +152,20 @@ void App::input(Key k, char c)
             goHome(Trans::Back);
         else if (nodes->depth() != depth)
             begin(nodes->depth() > depth ? Trans::Forward : Trans::Back);
+        if (const uint32_t peer = nodes->takeChatRequest()) {
+            if (chats) {
+                open(Screen::Messages);
+                chats->openConversation(Conversation{true, peer, 0});
+            }
+        }
+        return;
+    }
+    if (_screen == Screen::Messages && chats && k != Key::Button) {
+        const int depth = chats->depth();
+        if (!chats->input(k, c, _now))
+            goHome(Trans::Back);
+        else if (chats->depth() != depth)
+            begin(chats->depth() > depth ? Trans::Forward : Trans::Back);
         return;
     }
     if (k == Key::Cancel)
@@ -204,7 +229,8 @@ bool App::animating() const
 {
     return _screen == Screen::Lock || _slide != 0 || _trans != Trans::None || _pending != Trans::None ||
            (_screen == Screen::Settings && settings && settings->animating(_now)) ||
-           (_screen == Screen::Nodes && nodes && nodes->animating(_now));
+           (_screen == Screen::Nodes && nodes && nodes->animating(_now)) ||
+           (_screen == Screen::Messages && chats && chats->animating(_now));
 }
 
 void App::drawFrame(lgfx::LGFX_Sprite &g)
@@ -285,6 +311,14 @@ void App::drawStatus(lgfx::LGFXBase &g, bool withClock)
     text(g, batt, WIDTH - 6, 1, low ? AMBER : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
     text(g, "BT", WIDTH - 52, 1, model.btConnected ? ACCENT : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
     text(g, "GPS", WIDTH - 76, 1, model.gpsFix ? ACCENT : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+    // Signal: how well the radio hears the mesh
+    const int sx = WIDTH - 126;
+    for (int i = 0; i < 4; i++) {
+        const int h = 4 + i * 3;
+        const bool on = model.signal > i;
+        const uint32_t color = !on ? LINE : model.signal == 1 ? AMBER : ACCENT;
+        g.fillRect(sx + i * 5, 14 - h, 3, h, rgb(g, color));
+    }
 }
 
 void App::drawLock(lgfx::LGFXBase &g)
@@ -393,6 +427,10 @@ void App::drawPage(lgfx::LGFXBase &g)
     }
     if (_screen == Screen::Nodes && nodes) {
         nodes->draw(g, _now);
+        return;
+    }
+    if (_screen == Screen::Messages && chats) {
+        chats->draw(g, _now);
         return;
     }
     const char *title = _screen == Screen::Messages ? "MESSAGES" : _screen == Screen::Nodes ? "NODES" : "SETTINGS";

@@ -216,5 +216,23 @@ constexpr Choice C_HARDWARE[] = {{0, "UNSET"},
                                  {154, "M5STACK_SOLAR_NODE"},
                                  {254, "VIRTUAL_NODE"},
                                  {255, "PRIVATE_HW"}};
+constexpr Choice C_ROUTING_ERROR[] = {{0, "None"},
+                                      {1, "No route"},
+                                      {2, "Got nak"},
+                                      {3, "Timeout"},
+                                      {4, "No interface"},
+                                      {5, "Max retransmit"},
+                                      {6, "No channel"},
+                                      {7, "Too large"},
+                                      {8, "No response"},
+                                      {9, "Duty cycle limit"},
+                                      {32, "Bad request"},
+                                      {33, "Not authorized"},
+                                      {34, "Pki failed"},
+                                      {35, "Pki unknown pubkey"},
+                                      {36, "Admin bad session key"},
+                                      {37, "Admin public key unauthorized"},
+                                      {38, "Rate limit exceeded"},
+                                      {39, "Pki send fail public key"}};
 
 } // namespace pagerui

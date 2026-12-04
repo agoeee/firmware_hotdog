@@ -557,7 +557,8 @@ const Field F_MAINT[] = {
 const Field F_ABOUT[] = {
     F_INFO("Firmware", INFO_FIRMWARE),      F_INFO("Hardware", INFO_HARDWARE), F_INFO("Node ID", INFO_NODE_ID),
     F_INFO("Uptime", INFO_UPTIME),          F_INFO("Battery", INFO_BATTERY),   F_INFO("Channel use", INFO_CHANNEL_UTIL),
-    F_INFO("Airtime (1 h)", INFO_AIR_UTIL), F_INFO("Nodes", INFO_NODES),       F_INFO("Storage", INFO_STORAGE),
+    F_INFO("Airtime (1 h)", INFO_AIR_UTIL), F_INFO("Nodes", INFO_NODES),       F_INFO("Signal", INFO_SIGNAL),
+    F_INFO("Storage", INFO_STORAGE),
 };
 
 #define S_PAGE(title, arr)                                                                                                       \
