@@ -9,6 +9,7 @@
 #include "MeshService.h"
 #include "NodeDB.h"
 #include "PagerChatBackend.h"
+#include "PagerNodesBackend.h"
 #include "PagerSettingsChoices.h"
 #include "SPILock.h"
 #include "SafeFile.h"
@@ -17,6 +18,7 @@
 #include "main.h"
 #include "mesh-pb-constants.h"
 #include "meshUtils.h"
+#include "modules/AdminModule.h"
 #include <esp_heap_caps.h>
 #include <new>
 #include <string.h>
@@ -108,6 +110,9 @@ class MeshDogModule : public SinglePortModule
     {
         if (p->has_rx_rssi && !p->via_mqtt && !isFromUs(p))
             heard(p->rx_snr, p->rx_rssi);
+        if (p->which_payload_variant == meshtastic_MeshPacket_decoded_tag &&
+            p->decoded.portnum == meshtastic_PortNum_TRACEROUTE_APP && p->decoded.request_id && isToUs(p))
+            pagerTraceReply(*p);
         return p->which_payload_variant == meshtastic_MeshPacket_decoded_tag &&
                p->decoded.portnum == meshtastic_PortNum_ROUTING_APP && p->decoded.request_id && isToUs(p);
     }
@@ -124,7 +129,9 @@ class MeshDogModule : public SinglePortModule
         if (r.which_variant == meshtastic_Routing_error_reason_tag && r.error_reason != meshtastic_Routing_Error_NONE) {
             status = pagerui::MSG_FAILED;
             reason = (uint8_t)r.error_reason;
-        } else if (m ? ((m->flags & pagerui::MSG_DM) && mp.from == m->peer) : mp.from != nodeDB->getNodeNum()) {
+        } else if ((m ? ((m->flags & pagerui::MSG_DM) && mp.from == m->peer) : mp.from != nodeDB->getNodeNum()) &&
+                   mp.ack_proof_status != meshtastic_MeshPacket_AckProofStatus_ACK_PROOF_INVALID) {
+            // A proof that fails to check means someone else forged the acknowledgement
             status = pagerui::MSG_DELIVERED;
         } else {
             status = pagerui::MSG_RELAYED; // a broadcast heard, or a DM passed on by a relay
@@ -138,6 +145,18 @@ class MeshDogModule : public SinglePortModule
 };
 
 MeshDogModule *module;
+
+struct ResetWatcher {
+    int onAdmin(AdminModule_ObserverData *d)
+    {
+        const pb_size_t v = d->request->which_payload_variant;
+        if (v == meshtastic_AdminMessage_factory_reset_config_tag || v == meshtastic_AdminMessage_factory_reset_device_tag)
+            wiped = true;
+        return 0;
+    }
+    CallbackObserver<ResetWatcher, AdminModule_ObserverData *> observer{this, &ResetWatcher::onAdmin};
+};
+ResetWatcher *resetWatcher;
 
 bool sendsAsPki(const meshtastic_NodeInfoLite *node)
 {
@@ -275,10 +294,11 @@ void load()
 }
 
 uint32_t saves = 0;
+bool wiped = false; // a reset cleared flash and a restart is coming: write nothing more
 
 void save()
 {
-    if (!saveBuffer)
+    if (!saveBuffer || wiped)
         return;
     const size_t n = store->serialize(saveBuffer, store->serializedMax());
     if (!n)
@@ -302,6 +322,10 @@ pagerui::ChatStore &pagerChatStore()
         store = mem ? new (mem) pagerui::ChatStore() : new pagerui::ChatStore();
         saveBuffer = (uint8_t *)heap_caps_malloc(store->serializedMax(), MALLOC_CAP_SPIRAM);
         module = new MeshDogModule();
+        if (adminModule) {
+            resetWatcher = new ResetWatcher();
+            resetWatcher->observer.observe(adminModule);
+        }
         load();
     }
     return *store;

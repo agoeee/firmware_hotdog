@@ -9,6 +9,7 @@
 #include "PagerNodesBackend.h"
 #include "gps/RTC.h"
 #include "main.h"
+#include "mesh-pb-constants.h"
 #if !MESHTASTIC_EXCLUDE_GPS
 #include "modules/PositionModule.h"
 #endif
@@ -26,14 +27,41 @@ using pagerui::NodeInfo;
 class FirmwareNodes : public pagerui::NodesBackend
 {
   public:
-    // Keep each result as the module announces it: it clears its own copy after a few seconds
-    int onTraceEvent(const UIFrameEvent *)
+    // The reply from the traced node itself (request_id set, sent by it to us): the standard module also
+    // counts other traceroutes as results, so the route is taken from the reply packet here
+    void traceReply(const meshtastic_MeshPacket &p)
     {
-#if !MESHTASTIC_EXCLUDE_TRACEROUTE
-        if (_traced && traceRouteModule && traceRouteModule->getRunState() == TRACEROUTE_STATE_RESULT)
-            snprintf(_route, sizeof(_route), "%s", traceRouteModule->getResultText().c_str());
-#endif
-        return 0;
+        if (!_traced || p.from != _traced)
+            return;
+        meshtastic_RouteDiscovery r = meshtastic_RouteDiscovery_init_zero;
+        if (!pb_decode_from_bytes(p.decoded.payload.bytes, p.decoded.payload.size, &meshtastic_RouteDiscovery_msg, &r))
+            return;
+        size_t o = 0;
+        auto hop = [&](uint32_t num, const int8_t *snr, pb_size_t snrCount, int i, bool first) {
+            if (o >= sizeof(_route) - 1)
+                return;
+            const meshtastic_NodeInfoLite *n = nodeDB->getMeshNode(num);
+            char name[12];
+            if (n && n->short_name[0])
+                snprintf(name, sizeof(name), "%s", n->short_name);
+            else
+                snprintf(name, sizeof(name), "!%04x", (unsigned)(num & 0xFFFF));
+            o += snprintf(_route + o, sizeof(_route) - o, "%s%s", first ? "" : " > ", name);
+            if (i >= 0 && i < snrCount && snr[i] != INT8_MIN && o < sizeof(_route))
+                o += snprintf(_route + o, sizeof(_route) - o, " %.1fdB", snr[i] / 4.0f);
+        };
+        const uint32_t me = nodeDB->getNodeNum();
+        hop(me, nullptr, 0, -1, true); // there
+        for (int i = 0; i < r.route_count; i++)
+            hop(r.route[i], r.snr_towards, r.snr_towards_count, i, false);
+        hop(_traced, r.snr_towards, r.snr_towards_count, r.route_count, false);
+        if (o < sizeof(_route) - 1)
+            _route[o++] = '\n', _route[o] = 0;
+        hop(_traced, nullptr, 0, -1, true); // and back
+        for (int i = r.route_back_count - 1; i >= 0; i--)
+            hop(r.route_back[i], r.snr_back, r.snr_back_count, r.route_back_count - 1 - i, false);
+        hop(me, r.snr_back, r.snr_back_count, r.route_back_count, false);
+        _haveRoute = true;
     }
 
     int count() override { return (int)nodeDB->getNumMeshNodes(); }
@@ -84,13 +112,10 @@ class FirmwareNodes : public pagerui::NodesBackend
                 snprintf(note, n, "traceroute is not available");
                 return;
             }
-            if (!_observing) { // results are announced through the module's UI events
-                _traceObserver.observe(traceRouteModule);
-                _observing = true;
-            }
             if (traceRouteModule->startTraceRoute(num)) {
                 _traced = num;
                 _route[0] = 0;
+                _haveRoute = false;
                 snprintf(note, n, "tracing...");
             } else {
                 // Cooldown or a trace already running: the module says which
@@ -165,18 +190,12 @@ class FirmwareNodes : public pagerui::NodesBackend
 #if !MESHTASTIC_EXCLUDE_TRACEROUTE
         if (!traceRouteModule || num != _traced)
             return;
-        switch (traceRouteModule->getRunState()) {
-        case TRACEROUTE_STATE_TRACKING:
+        if (_haveRoute)
+            snprintf(buf, n, "%s", _route);
+        else if (traceRouteModule->getRunState() == TRACEROUTE_STATE_TRACKING)
             snprintf(buf, n, "tracing...");
-            return;
-        case TRACEROUTE_STATE_RESULT:
-            // Keep it: the module clears its copy when the next trace starts
-            snprintf(_route, sizeof(_route), "%s", traceRouteModule->getResultText().c_str());
-            break;
-        default:
-            break;
-        }
-        snprintf(buf, n, "%s", _route);
+        else
+            snprintf(buf, n, "no reply");
 #endif
     }
 
@@ -226,15 +245,24 @@ class FirmwareNodes : public pagerui::NodesBackend
 
     uint32_t _traced = 0;
     char _route[240] = "";
-    bool _observing = false;
-    CallbackObserver<FirmwareNodes, const UIFrameEvent *> _traceObserver{this, &FirmwareNodes::onTraceEvent};
+    bool _haveRoute = false;
 };
+
+FirmwareNodes &firmwareNodes()
+{
+    static FirmwareNodes backend;
+    return backend;
+}
 
 } // namespace
 
 pagerui::NodesBackend &pagerNodesBackend()
 {
-    static FirmwareNodes backend;
-    return backend;
+    return firmwareNodes();
+}
+
+void pagerTraceReply(const meshtastic_MeshPacket &p)
+{
+    firmwareNodes().traceReply(p);
 }
 #endif
