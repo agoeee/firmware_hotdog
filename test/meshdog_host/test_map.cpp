@@ -51,6 +51,7 @@ struct Fake : NodesBackend {
     bool imperial() override { return false; }
     void act(uint32_t, NodeAction, char *note, size_t n) override { note[0] = 0; }
     void traceroute(uint32_t, char *buf, size_t) override { buf[0] = 0; }
+    void scan(char *note, size_t) override { note[0] = 0; }
 };
 struct Tiles : TileSource {
     uint8_t data[20000];

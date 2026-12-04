@@ -28,6 +28,7 @@ struct Staged {
     char ringtone[231];
     meshtastic_Position fixed; // used while config.position.fixed_position is on
     uint8_t uiTheme;           // MeshDog's own: the look, applied without a restart
+    uint8_t uiLargeText;       // MeshDog's own: 1 for large text
 };
 
 enum class FK : uint8_t {

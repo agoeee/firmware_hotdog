@@ -41,10 +41,20 @@ inline void text(lgfx::LGFXBase &g, const char *s, int x, int y, uint32_t color,
     g.drawString(clean, x, y);
 }
 
-// Shortens s in place, with "..", until it fits in w pixels of Font2.
-inline void fit(lgfx::LGFXBase &g, char *s, int w)
+// Large text: lists, messages and settings in a bigger font with taller rows, for easier reading.
+// Headers, hints, the status bar and the lock screen keep their size.
+extern bool largeText;
+inline const lgfx::IFont *body()
 {
-    g.setFont(&fonts::Font2);
+    return largeText ? (const lgfx::IFont *)&fonts::FreeSans12pt7b : (const lgfx::IFont *)&fonts::Font2;
+}
+inline int rowH() { return largeText ? 28 : 20; } // list rows
+inline int rows() { return largeText ? 5 : 7; }   // list rows that fit between header and footer
+
+// Shortens s in place, with "..", until it fits in w pixels of the font.
+inline void fit(lgfx::LGFXBase &g, char *s, int w, const lgfx::IFont *font = &fonts::Font2)
+{
+    g.setFont(font);
     size_t len = strlen(s);
     if (g.textWidth(s) <= w)
         return;

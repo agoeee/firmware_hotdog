@@ -278,6 +278,28 @@ int main()
         assert(a == b && memcmp(want, got, a) == 0);
     }
 
+    // Large text: the same screens in the bigger font, with fewer, taller rows
+    {
+        largeText = true;
+        App big;
+        big.chats = &chats;
+        strcpy(big.model.name, "Base Camp");
+        big.input(Key::Press);
+        big.input(Key::Char, 'm');
+        shot(big, "large_list", 30000);
+        big.input(Key::Prev);
+        big.input(Key::Press);
+        shot(big, "large_picker", 30100);
+        big.input(Key::Back);
+        big.input(Key::Next);
+        big.input(Key::Next);
+        big.input(Key::Press);
+        assert(chats.inChat());
+        shot(big, "large_chat", 30200);
+        big.input(Key::Back);
+        largeText = false;
+    }
+
     // random use never breaks anything
     srand(3);
     for (int i = 0; i < 20000; i++) {

@@ -8,6 +8,7 @@ namespace pagerui
 {
 
 // The palette every screen draws with: the hot dog's until setTheme() picks another
+bool largeText = false;
 uint32_t BG = 0x0e0906, PANEL = 0x1b120b, LINE = 0x3a2617, ACCENT = 0xffc53d, ACCENT_DIM = 0x86621c, TEXT = 0xf6e6cc,
          DIM = 0xa58a6c, AMBER = 0x9fe15a, RED = 0xff4f3c;
 

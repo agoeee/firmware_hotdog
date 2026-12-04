@@ -14,7 +14,7 @@ namespace pagerui
 namespace
 {
 
-constexpr int ROWS = 7, ROW_H = 20, LIST_Y = 46;
+constexpr int LIST_Y = 46;
 constexpr uint32_t ONLINE_SECS = 2 * 60 * 60; // as the firmware counts a node online
 
 const char *lookup(const Choice *t, size_t n, int v)
@@ -154,7 +154,7 @@ void Nodes::refresh(uint32_t now)
             if (_nums[i] == keep)
                 _index = i + 1;
     }
-    keepVisible(_top, _index, ROWS, _count + 1);
+    keepVisible(_top, _index, rows(), _count + 1);
 }
 
 // The detail page: facts about the node, then what can be done with it.
@@ -328,7 +328,7 @@ bool Nodes::input(Key k, char c, uint32_t now)
     } else if (k == Key::Back || k == Key::Cancel) {
         return false;
     }
-    keepVisible(_top, _index, ROWS, _count + 1);
+    keepVisible(_top, _index, rows(), _count + 1);
     return true;
 }
 
@@ -352,23 +352,23 @@ void Nodes::drawList(lgfx::LGFXBase &g, uint32_t now)
     }
     const uint32_t t = _backend.now();
     NodeInfo n;
-    for (int r = 0; r < ROWS && _top + r <= _count; r++) {
+    for (int r = 0; r < rows() && _top + r <= _count; r++) {
         const int row = _top + r;
-        const int y = LIST_Y + r * ROW_H;
+        const int y = LIST_Y + r * rowH();
         const bool sel = row == _index;
         if (row == 0) { // ask the mesh who is around
             if (sel)
-                rowHighlight(g, y, ROW_H);
+                rowHighlight(g, y, rowH());
             g.drawRoundRect(8, y, 44, 17, 4, rgb(g, ACCENT));
             text(g, "scan", 30, y + 1, ACCENT, &fonts::Font2, lgfx::textdatum_t::top_center);
-            text(g, "Scan for nodes", 60, y + 1, sel ? TEXT : ACCENT);
+            text(g, "Scan for nodes", 60, y + 1, sel ? TEXT : ACCENT, body());
             text(g, "nearby nodes reply", WIDTH - 12, y + 1, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
             continue;
         }
         if (!_backend.find(_nums[row - 1], n, false))
             continue;
         if (sel)
-            rowHighlight(g, y, ROW_H);
+            rowHighlight(g, y, rowH());
         // badge with the short name
         g.fillRoundRect(8, y, 44, 17, 4, rgb(g, n.ignored ? LINE : badgeColor(n.num)));
         text(g, n.shortName[0] ? n.shortName : "?", 30, y + 1, BG, &fonts::Font2, lgfx::textdatum_t::top_center);
@@ -376,9 +376,9 @@ void Nodes::drawList(lgfx::LGFXBase &g, uint32_t now)
         snprintf(name, sizeof(name), "%s%s", n.favorite ? "* " : "", n.longName[0] ? n.longName : "unknown");
         char clean[40];
         ascii(name, clean, sizeof(clean));
-        fit(g, clean, 230);
+        fit(g, clean, largeText ? 250 : 230, body());
         const bool online = t && n.lastHeard && t - n.lastHeard < ONLINE_SECS;
-        text(g, clean, 60, y + 1, n.ignored ? LINE : online ? (sel ? TEXT : TEXT) : DIM);
+        text(g, clean, 60, y + 1, n.ignored ? LINE : online ? TEXT : DIM, body());
         char right[40], when[16] = "";
         if (n.lastHeard && t >= n.lastHeard)
             ago(t - n.lastHeard, when, sizeof(when));
@@ -394,7 +394,7 @@ void Nodes::drawList(lgfx::LGFXBase &g, uint32_t now)
         snprintf(right, sizeof(right), "%s   %s", hops, when);
         text(g, right, WIDTH - 12, y + 1, online ? DIM : LINE, &fonts::Font2, lgfx::textdatum_t::top_right);
     }
-    scrollBar(g, LIST_Y, ROW_H, ROWS, _count + 1, _top);
+    scrollBar(g, LIST_Y, rowH(), rows(), _count + 1, _top);
     text(g, "press: details   type: find   backspace: back", WIDTH / 2, 190, ACCENT_DIM, &fonts::Font2,
          lgfx::textdatum_t::top_center);
 }
@@ -417,28 +417,28 @@ void Nodes::drawDetail(lgfx::LGFXBase &g, uint32_t now)
     auto &labels = _labels;
     auto &values = _values;
     auto &action = _action;
-    const int rows = detailRows(n, labels, values, 40, action);
-    if (_dIndex >= rows)
-        _dIndex = rows - 1;
-    keepVisible(_dTop, _dIndex, ROWS);
-    for (int r = 0; r < ROWS && _dTop + r < rows; r++) {
+    const int count = detailRows(n, labels, values, 40, action);
+    if (_dIndex >= count)
+        _dIndex = count - 1;
+    keepVisible(_dTop, _dIndex, rows());
+    for (int r = 0; r < rows() && _dTop + r < count; r++) {
         const int i = _dTop + r;
-        const int y = LIST_Y + r * ROW_H;
+        const int y = LIST_Y + r * rowH();
         const bool sel = i == _dIndex;
         if (sel)
-            rowHighlight(g, y, ROW_H);
+            rowHighlight(g, y, rowH());
         const bool danger = action[i] && strcmp(labels[i], "Remove") == 0;
-        text(g, labels[i], 10, y + 1, action[i] ? (danger ? RED : ACCENT) : (sel ? TEXT : DIM));
-        g.setFont(&fonts::Font2);
+        text(g, labels[i], 10, y + 1, action[i] ? (danger ? RED : ACCENT) : (sel ? TEXT : DIM), body());
+        g.setFont(body());
         char v[64];
         ascii(values[i], v, sizeof(v));
-        fit(g, v, labels[i][0] ? WIDTH - 40 - g.textWidth(labels[i]) : WIDTH - 40);
+        fit(g, v, labels[i][0] ? WIDTH - 40 - g.textWidth(labels[i]) : WIDTH - 40, body());
         uint32_t color = TEXT;
         if (action[i])
             color = strcmp(values[i], "on") == 0 ? ACCENT : DIM;
-        text(g, v, WIDTH - 12, y + 1, color, &fonts::Font2, lgfx::textdatum_t::top_right);
+        text(g, v, WIDTH - 12, y + 1, color, body(), lgfx::textdatum_t::top_right);
     }
-    scrollBar(g, LIST_Y, ROW_H, ROWS, rows, _dTop);
+    scrollBar(g, LIST_Y, rowH(), rows(), count, _dTop);
     text(g, "press: do it   wheel: more   backspace: back", WIDTH / 2, 190, ACCENT_DIM, &fonts::Font2,
          lgfx::textdatum_t::top_center);
 

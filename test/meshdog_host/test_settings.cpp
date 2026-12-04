@@ -107,7 +107,7 @@ int main()
     shot(a, "root", 1000);
 
     // root rows (no unsaved changes, so no Save row): User, LoRa, Channels...
-    keys(a, Key::Next, 2); // Theme, User, LoRa radio
+    keys(a, Key::Next, 3); // Theme, Text size, User, LoRa radio
     a.input(Key::Press);
     assert(settings.depth() == 1);
     shot(a, "lora", 1100);
@@ -162,7 +162,7 @@ int main()
 
     // User: rename
     keys(a, Key::Prev, 20);
-    keys(a, Key::Next, 2); // Save, Theme, User
+    keys(a, Key::Next, 3); // Save, Theme, Text size, User
     a.input(Key::Press);
     a.input(Key::Press); // Long name
     keys(a, Key::Back, 4); // "Base Camp" -> "Base "
@@ -180,7 +180,7 @@ int main()
 
     // Channels: switch channel 2 on; it must get a private key
     keys(a, Key::Prev, 20);
-    keys(a, Key::Next, 4); // Save, Theme, User, LoRa, Channels
+    keys(a, Key::Next, 5); // Save, Theme, Text size, User, LoRa, Channels
     a.input(Key::Press);
     shot(a, "channels", 1800);
     keys(a, Key::Next); // channel 2
@@ -240,7 +240,7 @@ int main()
         d.settings = &st;
         d.input(Key::Press);
         d.input(Key::Char, 's');
-        keys(d, Key::Next);
+        keys(d, Key::Next, 2); // Theme, Text size, User
         keys(d, Key::Press); // User
         keys(d, Key::Press); // Long name
         keys(d, Key::Back, 9); // erase "Base Camp"
@@ -271,12 +271,12 @@ int main()
         e.settings = &sm;
         e.input(Key::Press);
         e.input(Key::Char, 's');
-        e.input(Key::Next);
+        keys(e, Key::Next, 2); // User
         e.input(Key::Press);
         keys(e, Key::Next, 2);
         e.input(Key::Press);
         e.input(Key::Back);
-        e.input(Key::Prev, 20);
+        keys(e, Key::Prev, 20);
         e.input(Key::Press); // Save row
         assert(mgd.applied == 0 && strstr(sm.notice(), "managed"));
 
@@ -287,7 +287,7 @@ int main()
         g.settings = &sk;
         g.input(Key::Press);
         g.input(Key::Char, 's');
-        keys(g, Key::Next, 3); // Channels
+        keys(g, Key::Next, 4); // Text size, User, LoRa, Channels
         g.input(Key::Press);
         g.input(Key::Press); // channel 1
         keys(g, Key::Next);  // Key (no role row on channel 1)
@@ -307,6 +307,24 @@ int main()
         g.input(Key::Press); // Disabled
         assert(sk.changes() == 0);
         puts("safeguards ok");
+    }
+
+    // Large text
+    {
+        largeText = true;
+        Fake lf;
+        Settings ls(lf);
+        App big;
+        big.settings = &ls;
+        big.input(Key::Press);
+        big.input(Key::Char, 's');
+        shot(big, "large_root", 3000);
+        keys(big, Key::Next, 3);
+        big.input(Key::Press);
+        shot(big, "large_lora", 3100);
+        big.input(Key::Press);
+        shot(big, "large_picker", 3200);
+        largeText = false;
     }
 
     // Every page renders, every row can be visited, random input never breaks anything

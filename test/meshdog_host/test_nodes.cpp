@@ -169,6 +169,19 @@ int main()
     assert(fake.acts == 2 && fake.last == NodeAction::Remove && nodes.depth() == 0);
     shot(a, "after_remove", 15000);
     assert(nodes.shown() == 299);
+    // Large text
+    {
+        largeText = true;
+        App big;
+        big.nodes = &nodes;
+        big.input(Key::Press);
+        big.input(Key::Char, 'n');
+        shot(big, "large_list", 20000);
+        big.input(Key::Press);
+        shot(big, "large_detail", 20100);
+        big.input(Key::Back);
+        largeText = false;
+    }
     // random use never breaks anything
     for (int i = 0; i < 20000; i++) {
         const int r = i * 7919 % 100;

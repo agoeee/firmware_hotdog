@@ -66,12 +66,15 @@ class FirmwareSettings : public pagerui::SettingsBackend
         out.fixed.longitude_i = localPosition.longitude_i;
         out.fixed.altitude = localPosition.altitude;
         out.uiTheme = (uint8_t)pagerui::themeId();
+        out.uiLargeText = pagerui::largeText ? 1 : 0;
     }
 
     bool apply(const Staged &live, const Staged &st, char *msg, size_t n) override
     {
         if (live.uiTheme != st.uiTheme) // ours alone: no admin message, no restart
             pagerStoreTheme(st.uiTheme);
+        if (live.uiLargeText != st.uiLargeText)
+            pagerStoreLargeText(st.uiLargeText != 0);
         // Check everything encodes first, so a failure never leaves half the changes applied
         if (!send(live, st, false, msg, n))
             return false;
@@ -383,10 +386,10 @@ namespace
 {
 uint8_t savedBrightness = BRIGHTNESS_DEFAULT;
 
-// [magic, theme, brightness]; files from before brightness have two bytes
+// [magic, theme, brightness, large text]; older files are shorter and the rest keep their defaults
 void storeUi()
 {
-    const uint8_t b[3] = {UI_MAGIC, (uint8_t)pagerui::themeId(), savedBrightness};
+    const uint8_t b[4] = {UI_MAGIC, (uint8_t)pagerui::themeId(), savedBrightness, (uint8_t)(pagerui::largeText ? 1 : 0)};
     SafeFile f(UI_FILE, true);
     f.write(b, sizeof(b));
     f.close();
@@ -395,7 +398,7 @@ void storeUi()
 
 void pagerLoadTheme()
 {
-    uint8_t b[3] = {0, 0, 0};
+    uint8_t b[4] = {0, 0, 0, 0};
     size_t got = 0;
     {
         concurrency::LockGuard g(spiLock);
@@ -409,6 +412,7 @@ void pagerLoadTheme()
     pagerui::setTheme(ok ? b[1] : pagerui::THEME_HOTDOG);
     if (ok && got >= 3 && b[2] >= 16)
         savedBrightness = b[2];
+    pagerui::largeText = ok && got >= 4 && b[3] == 1;
 }
 
 void pagerStoreTheme(int id)
@@ -420,6 +424,12 @@ void pagerStoreTheme(int id)
 uint8_t pagerBrightness()
 {
     return savedBrightness;
+}
+
+void pagerStoreLargeText(bool on)
+{
+    pagerui::largeText = on;
+    storeUi();
 }
 
 void pagerStoreBrightness(uint8_t level)

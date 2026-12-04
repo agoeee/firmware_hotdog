@@ -11,6 +11,13 @@ namespace pagerui
 {
 namespace
 {
+int pickRows()
+{
+    return largeText ? 5 : 7;
+}
+} // namespace
+namespace
+{
 
 enum PageId : uint8_t {
     P_ROOT,
@@ -134,6 +141,7 @@ constexpr Choice C_PRECISION[] = {{0, "Off"},      {32, "Precise"}, {19, "~45 m"
                                   {17, "~180 m"},  {16, "~365 m"},  {15, "~730 m"},   {14, "~1.5 km"},
                                   {13, "~2.9 km"}, {12, "~5.8 km"}, {11, "~11.7 km"}, {10, "~23.3 km"}};
 constexpr Choice C_THEME[] = {{0, "Hot dog"}, {1, "Black mamba"}};
+constexpr Choice C_TEXT_SIZE[] = {{0, "Normal"}, {1, "Large"}};
 constexpr Choice C_SECONDARY_ROLE[] = {{0, "Disabled"}, {2, "Secondary"}};
 constexpr int PSK_NEW_128 = 100, PSK_NEW_256 = 101;
 constexpr int PSK_KEEP = -1;
@@ -231,6 +239,7 @@ bool beaconBroadcast(const Staged &s, int)
 
 const Field F_ROOT[] = {
     F_ACT("Save changes", ACT_SAVE), F_ENUM("Theme", uiTheme, C_THEME).note("the look and the mascot"),
+    F_ENUM("Text size", uiLargeText, C_TEXT_SIZE).note("bigger text in lists and messages"),
     F_LINK("User", P_USER),          F_LINK("LoRa radio", P_LORA),
     F_LINK("Channels", P_CHANNELS),  F_LINK("Device", P_DEVICE),
     F_LINK("Position", P_POSITION),  F_LINK("Power", P_POWER),
@@ -616,7 +625,7 @@ const Page PAGES[P_COUNT] = {
     S_PAGE("DIAGNOSTICS", F_DIAG),
 };
 
-constexpr int ROWS = 7, ROW_H = 20, LIST_Y = 46;
+constexpr int LIST_Y = 46;
 
 size_t shift(const Field &f, int chan)
 {
@@ -826,7 +835,7 @@ void Settings::rebuild()
         lv.index = _rowCount ? _rowCount - 1 : 0;
     if (lv.index < 0)
         lv.index = 0;
-    keepVisible(lv.top, lv.index, ROWS, _rowCount);
+    keepVisible(lv.top, lv.index, rows(), _rowCount);
 }
 
 const Field &Settings::field(int row) const
@@ -1273,7 +1282,7 @@ bool Settings::input(Key k, char c, uint32_t now)
             }
         } else if (k == Key::Back || k == Key::Cancel)
             _mode = Mode::Browse;
-        keepVisible(_pickTop, _pickIndex, 7);
+        keepVisible(_pickTop, _pickIndex, pickRows());
         return true;
     }
     if (_mode == Mode::Confirm) {
@@ -1320,13 +1329,13 @@ void Settings::draw(lgfx::LGFXBase &g, uint32_t now)
     }
     g.drawFastHLine(0, 42, WIDTH, rgb(g, LINE));
 
-    for (int r = 0; r < ROWS && lv.top + r < _rowCount; r++) {
+    for (int r = 0; r < rows() && lv.top + r < _rowCount; r++) {
         const int row = lv.top + r;
         const Field &f = field(row);
-        const int y = LIST_Y + r * ROW_H;
+        const int y = LIST_Y + r * rowH();
         const bool sel = row == lv.index;
         if (sel)
-            rowHighlight(g, y, ROW_H);
+            rowHighlight(g, y, rowH());
         char label[48];
         if (f.kind == FK::ChannelLink) {
             const meshtastic_Channel &c = _staged->channel[f.hi];
@@ -1338,23 +1347,23 @@ void Settings::draw(lgfx::LGFXBase &g, uint32_t now)
         const bool isAction = f.kind == FK::Action;
         const bool danger = isAction && (f.hi == ACT_FACTORY_DEVICE || f.hi == ACT_FACTORY_CONFIG || f.hi == ACT_NODEDB_RESET);
         const uint32_t labelColor = isAction ? (f.hi == ACT_SAVE ? AMBER : danger ? RED : ACCENT) : (sel ? TEXT : DIM);
-        text(g, label, 10, y + 1, labelColor);
-        g.setFont(&fonts::Font2);
+        text(g, label, 10, y + 1, labelColor, body());
+        g.setFont(body());
         const int labelW = g.textWidth(label);
         char v[96];
         value(f, lv.chan, v, sizeof(v));
         char clean[96];
         ascii(v, clean, sizeof(clean));
-        fit(g, clean, WIDTH - 30 - labelW - 16);
+        fit(g, clean, WIDTH - 30 - labelW - 16, body());
         const bool ch = changed(f, lv.chan);
         uint32_t color = ch ? AMBER : TEXT;
         if (!ch && (f.kind == FK::Bool || f.kind == FK::NotBool || f.kind == FK::Bit))
             color = strcmp(v, "on") == 0 ? ACCENT : DIM;
         if (f.kind == FK::Link || f.kind == FK::ChannelLink || f.kind == FK::Info)
             color = DIM;
-        text(g, clean, WIDTH - 12, y + 1, color, &fonts::Font2, lgfx::textdatum_t::top_right);
+        text(g, clean, WIDTH - 12, y + 1, color, body(), lgfx::textdatum_t::top_right);
     }
-    scrollBar(g, LIST_Y, ROW_H, ROWS, _rowCount, lv.top);
+    scrollBar(g, LIST_Y, rowH(), rows(), _rowCount, lv.top);
 
     // Footer: what the selected setting means, or how to get around
     const char *foot = "wheel: move   press: change   backspace: back";
@@ -1370,14 +1379,15 @@ void Settings::draw(lgfx::LGFXBase &g, uint32_t now)
         int64_t cur = -1;
         if (_pickFor == PickFor::Field && _editField->kind == FK::Enum)
             cur = getInt(*_staged, *_editField, lv.chan);
-        for (int r = 0; r < 7 && _pickTop + r < _pickCount; r++) {
+        const int ph = largeText ? 26 : 19;
+        for (int r = 0; r < pickRows() && _pickTop + r < _pickCount; r++) {
             const int i = _pickTop + r;
-            const int ry = y + 28 + r * 19;
+            const int ry = y + 28 + r * ph;
             if (i == _pickIndex)
-                g.fillRect(x + 4, ry - 1, w - 8, 19, rgb(g, LINE));
+                g.fillRect(x + 4, ry - 1, w - 8, ph, rgb(g, LINE));
             char b[48];
             snprintf(b, sizeof(b), "%s%s", _pick[i].value == cur ? "* " : "  ", _pick[i].label);
-            text(g, b, x + 10, ry, i == _pickIndex ? ACCENT : TEXT);
+            text(g, b, x + 10, ry, i == _pickIndex ? ACCENT : TEXT, body());
         }
     } else if (_mode == Mode::Edit) {
         const Field &f = *_editField;
@@ -1394,13 +1404,15 @@ void Settings::draw(lgfx::LGFXBase &g, uint32_t now)
             for (char *q = shown; *q && q[1]; q++)
                 *q = '*';
         // Keep the end of long entries in view
-        g.setFont(&fonts::Font2);
+        g.setFont(body());
         const char *tail = shown;
         while (*tail && g.textWidth(tail) > w - 40)
             tail++;
-        text(g, tail, x + 16, y + 36, TEXT);
+        const int ty = largeText ? y + 33 : y + 36;
+        text(g, tail, x + 16, ty, TEXT, body());
+        g.setFont(body());
         if ((now / 500) & 1)
-            g.fillRect(x + 17 + g.textWidth(tail), y + 36, 7, 15, rgb(g, ACCENT));
+            g.fillRect(x + 17 + g.textWidth(tail), ty, 7, largeText ? 20 : 15, rgb(g, ACCENT));
         const char *how = f.kind == FK::Int ? "enter: done   wheel: -/+   alt+key: digits   alt+del: cancel"
                                             : "enter: done   del: erase   alt+del: cancel";
         text(g, how, x + w / 2, y + 68, DIM, &fonts::Font2, lgfx::textdatum_t::top_center);
