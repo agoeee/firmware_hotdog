@@ -50,7 +50,7 @@ jobs:
           elf=$(find .pio/build/tlora-pager-meshdog -maxdepth 1 -name 'firmware-*.elf' | head -n 1)
           nm=$(find ~/.platformio/packages -name 'xtensa-*-elf-nm' -type f | head -n 1)
           [ -n "$elf" ] && [ -n "$nm" ] || { echo "::warning title=Size::no ELF or nm found"; exit 0; }
-          python3 bin/meshdog_size.py "$elf" "$nm" 45 > size.txt
+          python3 bin/meshdog_size.py "$elf" "$nm" 15 > size.txt
           msg=$(cat size.txt); msg=${msg//'%'/'%25'}; msg=${msg//$'\r'/'%0D'}; msg=${msg//$'\n'/'%0A'}
           echo "::notice title=Size report::$msg"
       # Repeat the errors as an annotation so they show on the run summary page

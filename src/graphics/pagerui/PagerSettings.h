@@ -210,6 +210,7 @@ class Settings
     bool changed(const Field &f, int chan) const;
 
     SettingsBackend &_backend;
+    Staged _copies[4]; // what the device has, what is being edited, and two for saving
     Staged *_live;
     Staged *_staged;
     Level _stack[4];

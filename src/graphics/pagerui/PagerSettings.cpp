@@ -780,18 +780,14 @@ bool Settings::checkTables(char *err, size_t n)
     return true;
 }
 
-Settings::Settings(SettingsBackend &backend) : _backend(backend), _live(new Staged()), _staged(new Staged())
+Settings::Settings(SettingsBackend &backend) : _backend(backend), _live(&_copies[0]), _staged(&_copies[1])
 {
     memset(_live, 0, sizeof(Staged));
     memset(_staged, 0, sizeof(Staged));
     _stack[0] = {P_ROOT, 0, 0, 0};
 }
 
-Settings::~Settings()
-{
-    delete _live;
-    delete _staged;
-}
+Settings::~Settings() = default;
 
 void Settings::open()
 {
@@ -1103,8 +1099,7 @@ bool Settings::save(uint32_t now)
     }
     // Start from what the device has now and change only the fields edited here, so changes made
     // meanwhile by the phone or the firmware (new keys, for one) are not overwritten.
-    Staged *fresh = new Staged();
-    Staged *out = new Staged();
+    Staged *fresh = &_copies[2], *out = &_copies[3];
     _backend.load(*fresh);
     memcpy(out, fresh, sizeof(Staged));
     for (int p = 0; p < P_COUNT; p++) {
@@ -1130,8 +1125,6 @@ bool Settings::save(uint32_t now)
         !out->fixed.longitude_i)
         snprintf(msg, sizeof(msg), "enter latitude and longitude first");
     const bool restarting = msg[0] ? false : _backend.apply(*fresh, *out, msg, sizeof(msg));
-    delete fresh;
-    delete out;
     if (msg[0]) {
         _notice.say(msg, now);
         rebuild();

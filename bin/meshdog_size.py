@@ -43,15 +43,15 @@ for line in out.splitlines():
         ram[group] += size
         ramSyms.append((size, group, name))
 
-print(f"Flash by part (code and constants), {sum(flash.values()) / 1024:.0f} KB named:")
-for g, n in flash.most_common():
-    print(f"  {n / 1024:8.1f} KB  {g}")
 print(f"Static RAM by part, {sum(ram.values()) / 1024:.0f} KB named:")
 for g, n in ram.most_common(12):
     print(f"  {n / 1024:8.1f} KB  {g}")
+print("Largest 15 static RAM users:")
+for size, group, name in sorted(ramSyms, reverse=True)[:15]:
+    print(f"  {size / 1024:7.1f} KB  [{group}] {name[:110]}")
+print(f"Flash by part (code and constants), {sum(flash.values()) / 1024:.0f} KB named:")
+for g, n in flash.most_common():
+    print(f"  {n / 1024:8.1f} KB  {g}")
 print(f"Largest {top} symbols in flash:")
 for size, group, name in sorted(syms, reverse=True)[:top]:
-    print(f"  {size / 1024:7.1f} KB  [{group}] {name[:110]}")
-print("Largest 25 static RAM users:")
-for size, group, name in sorted(ramSyms, reverse=True)[:25]:
     print(f"  {size / 1024:7.1f} KB  [{group}] {name[:110]}")

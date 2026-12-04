@@ -112,8 +112,8 @@ void Nodes::refresh(uint32_t now)
     _refreshed = true;
     const uint32_t keep = _count ? _nums[_index] : 0;
     const uint32_t t = _backend.now();
-    static uint32_t heard[MAX];
-    static uint8_t fav[MAX];
+    uint32_t *heard = _heard;
+    uint8_t *fav = _fav;
     _count = _total = _online = 0;
     const int n = _backend.count();
     NodeInfo info;
@@ -404,8 +404,9 @@ void Nodes::drawDetail(lgfx::LGFXBase &g, uint32_t now)
     text(g, title, 60, 22, ACCENT);
     g.drawFastHLine(0, 42, WIDTH, rgb(g, LINE));
 
-    static char labels[40][24], values[40][64];
-    static bool action[40];
+    auto &labels = _labels;
+    auto &values = _values;
+    auto &action = _action;
     const int rows = detailRows(n, labels, values, 40, action);
     if (_dIndex >= rows)
         _dIndex = rows - 1;

@@ -28,6 +28,7 @@
 #include "sleep.h"
 #include <LovyanGFX.hpp>
 #include <esp_heap_caps.h>
+#include <new>
 #include <time.h>
 
 PagerStats pagerStats;
@@ -122,6 +123,13 @@ class SdTiles : public pagerui::TileSource
 };
 #endif
 
+// The screens keep sizeable buffers (node lists, map positions, staged settings): PSRAM has room to spare
+template <class T, class... Args> T *inPsram(Args &&...args)
+{
+    void *mem = heap_caps_malloc(sizeof(T), MALLOC_CAP_SPIRAM);
+    return mem ? new (mem) T(static_cast<Args &&>(args)...) : new T(static_cast<Args &&>(args)...);
+}
+
 // The map's tile layer: a PSRAM sprite it draws tiles into, and a buffer for one tile's file
 pagerui::MapView *makeMap()
 {
@@ -143,7 +151,7 @@ pagerui::MapView *makeMap()
         buf = nullptr;
     }
 #endif
-    return new pagerui::MapView(pagerNodesBackend(), tiles, bg, buf, TILE_CAP);
+    return inPsram<pagerui::MapView>(pagerNodesBackend(), tiles, bg, buf, TILE_CAP);
 }
 
 class PagerUiThread : public concurrency::OSThread
@@ -159,9 +167,9 @@ class PagerUiThread : public concurrency::OSThread
         if (from && to)
             _app.setFrameBuffers(from, to);
         _lastActivity = millis();
-        _app.settings = new pagerui::Settings(pagerSettingsBackend());
-        _app.nodes = new pagerui::Nodes(pagerNodesBackend());
-        _app.chats = new pagerui::Chats(pagerChatStore(), pagerChatBackend());
+        _app.settings = inPsram<pagerui::Settings>(pagerSettingsBackend());
+        _app.nodes = inPsram<pagerui::Nodes>(pagerNodesBackend());
+        _app.chats = inPsram<pagerui::Chats>(pagerChatStore(), pagerChatBackend());
         _app.map = makeMap();
         if (inputBroker)
             _inputObserver.observe(inputBroker);

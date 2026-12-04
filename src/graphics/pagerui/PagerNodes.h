@@ -91,6 +91,11 @@ class Nodes
     NodesBackend &_backend;
     static constexpr int MAX = 512;
     uint32_t _nums[MAX];
+    // Scratch for sorting and for the detail page, kept in the object so it lives wherever the object does
+    uint32_t _heard[MAX];
+    uint8_t _fav[MAX];
+    char _labels[40][24], _values[40][64];
+    bool _action[40];
     int _count = 0, _total = 0, _online = 0;
     int _index = 0, _top = 0;
     char _filter[16] = "";
