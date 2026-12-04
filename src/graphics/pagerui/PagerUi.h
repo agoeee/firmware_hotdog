@@ -3,6 +3,8 @@
 
 #if defined(PAGER_UI)
 void setupPagerUi();
+// Call right after the input broker is created, before SystemCommands, so button shortcuts can be shown.
+void pagerUiEarlyInput();
 // Draws the boot screen with a status line; safe to call repeatedly until setupPagerUi().
 void showPagerBootStatus(const char *status);
 // Flushes chat history and darkens the panel; for sleep paths that skip notifyDeepSleep.

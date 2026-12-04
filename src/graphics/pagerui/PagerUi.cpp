@@ -155,6 +155,64 @@ pagerui::MapView *makeMap()
     return inPsram<pagerui::MapView>(pagerNodesBackend(), tiles, bg, buf, TILE_CAP);
 }
 
+// Shortcuts the firmware carries out itself (BOOT double/triple press, Fn keys). The standard screen
+// announces them; MeshDog does too. SystemCommands swallows most of them before the UI's own observer
+// runs, so a second observer, registered before SystemCommands, notes them and lets them through.
+enum class Shortcut : uint8_t { None, Brighter, Dimmer, Gps, Mute, Bluetooth, Ping, Reboot, Shutdown, Reset };
+Shortcut pendingShortcut = Shortcut::None;
+int shortcutSteps = 0; // brightness presses not yet applied, + brighter, - dimmer
+
+Shortcut classify(const InputEvent *e)
+{
+    switch (e->kbchar) {
+    case INPUT_BROKER_MSG_BRIGHTNESS_UP:
+        return Shortcut::Brighter;
+    case INPUT_BROKER_MSG_BRIGHTNESS_DOWN:
+        return Shortcut::Dimmer;
+    case INPUT_BROKER_MSG_MUTE_TOGGLE:
+        return Shortcut::Mute;
+    case INPUT_BROKER_MSG_BLUETOOTH_TOGGLE:
+        return Shortcut::Bluetooth;
+    case INPUT_BROKER_MSG_REBOOT:
+        return Shortcut::Reboot;
+    default:
+        break;
+    }
+    switch (e->inputEvent) {
+    case INPUT_BROKER_GPS_TOGGLE:
+    case INPUT_BROKER_PRIVACY_TOGGLE:
+        return Shortcut::Gps;
+    case INPUT_BROKER_SEND_PING:
+        return Shortcut::Ping;
+    case INPUT_BROKER_SHUTDOWN:
+        return Shortcut::Shutdown;
+    case INPUT_BROKER_FACTORY_RST:
+        return Shortcut::Reset;
+    default:
+        return Shortcut::None;
+    }
+}
+
+concurrency::OSThread *uiThreadForShortcuts = nullptr;
+
+struct EarlyInput {
+    int onInput(const InputEvent *e)
+    {
+        const Shortcut s = classify(e);
+        if (s == Shortcut::Brighter || s == Shortcut::Dimmer)
+            shortcutSteps += s == Shortcut::Brighter ? 1 : -1;
+        else if (s != Shortcut::None)
+            pendingShortcut = s; // read back once the firmware has acted on it
+        if (s == Shortcut::Reset)
+            pagerChatStopSaving(); // flash is about to be wiped
+        if (s != Shortcut::None && uiThreadForShortcuts)
+            uiThreadForShortcuts->setIntervalFromNow(0);
+        return 0; // never consumes: the firmware still does the work
+    }
+    CallbackObserver<EarlyInput, const InputEvent *> observer{this, &EarlyInput::onInput};
+};
+EarlyInput earlyInput;
+
 class PagerUiThread : public concurrency::OSThread
 {
   public:
@@ -187,6 +245,11 @@ class PagerUiThread : public concurrency::OSThread
         if (_poweringOff)
             return 1000;
         const uint32_t now = millis();
+        announceShortcut(now);
+        if (_brightnessChangedAt && Throttle::hasElapsed(_brightnessChangedAt, 3000)) {
+            pagerStoreBrightness(_brightness); // one write for a run of presses
+            _brightnessChangedAt = 0;
+        }
         // Clamped, so an "always on" setting does not overflow into a short timeout
         // (and 10 minutes when unset, whatever the role: routers default to 1 s for screens nobody watches)
         const uint32_t timeoutMs = Default::getConfiguredOrDefaultMs(config.display.screen_on_secs, 10 * 60);
@@ -204,7 +267,6 @@ class PagerUiThread : public concurrency::OSThread
             _chatVersion = pagerChatStore().version();
             _dirty = true;
         }
-        announcePending();
         if (!_awake)
             return 1000; // a wake runs the thread at once, so dark it only needs to tick over
 
@@ -237,77 +299,57 @@ class PagerUiThread : public concurrency::OSThread
     }
 
   private:
-    // Shortcuts the firmware carries out (BOOT double/triple press, Fn keys) and that the standard screen
-    // would announce. Some are read back next tick, once the firmware has acted.
-    enum class Pending : uint8_t { None, Gps, Mute, Bluetooth };
-    Pending _pendingToast = Pending::None;
-
-    bool shortcut(const InputEvent *e)
+    // A shortcut the firmware carried out (see EarlyInput): light the screen and say what happened.
+    void announceShortcut(uint32_t now)
     {
-        switch (e->kbchar) {
-        case INPUT_BROKER_MSG_BRIGHTNESS_UP:
-        case INPUT_BROKER_MSG_BRIGHTNESS_DOWN: {
-            const int step = e->kbchar == INPUT_BROKER_MSG_BRIGHTNESS_UP ? 32 : -32;
-            int b = (int)_brightness + step;
+        const int steps = shortcutSteps;
+        const Shortcut s = pendingShortcut;
+        if (!steps && s == Shortcut::None)
+            return;
+        shortcutSteps = 0;
+        pendingShortcut = Shortcut::None;
+        wake();
+        char msg[32];
+        if (steps) {
+            int b = (int)_brightness + steps * 32;
             _brightness = (uint8_t)(b < 16 ? 16 : b > 255 ? 255 : b);
             {
                 concurrency::LockGuard guard(spiLock);
                 _panel.setBrightness(_brightness);
             }
-            pagerStoreBrightness(_brightness);
-            char msg[24];
+            _brightnessChangedAt = now ? now : 1; // remembered once the keys stop
             snprintf(msg, sizeof(msg), "brightness %d%%", _brightness * 100 / 255);
-            _app.say(msg);
-            return true;
+            _app.say(msg, now);
         }
-        case INPUT_BROKER_MSG_MUTE_TOGGLE:
-            _pendingToast = Pending::Mute;
-            return true;
-        case INPUT_BROKER_MSG_BLUETOOTH_TOGGLE:
-            _pendingToast = Pending::Bluetooth;
-            return true;
-        case INPUT_BROKER_MSG_REBOOT:
-            _app.say("restarting...");
-            return true;
+        const char *say = nullptr;
+        switch (s) {
+        case Shortcut::Gps:
+            say = config.position.gps_mode == meshtastic_Config_PositionConfig_GpsMode_ENABLED ? "GPS on" : "GPS off";
+            break;
+        case Shortcut::Mute:
+            if (externalNotificationModule && moduleConfig.external_notification.enabled)
+                say = externalNotificationModule->getMute() ? "alerts muted" : "alerts on";
+            break;
+        case Shortcut::Bluetooth:
+            say = config.bluetooth.enabled ? "Bluetooth on - restarting..." : "Bluetooth off";
+            break;
+        case Shortcut::Ping:
+            say = "position sent to the mesh";
+            break;
+        case Shortcut::Reboot:
+            say = "restarting...";
+            break;
+        case Shortcut::Shutdown:
+            say = "shutting down...";
+            break;
+        case Shortcut::Reset:
+            say = "factory reset - restarting...";
+            break;
         default:
             break;
         }
-        switch (e->inputEvent) {
-        case INPUT_BROKER_GPS_TOGGLE:
-        case INPUT_BROKER_PRIVACY_TOGGLE:
-            _pendingToast = Pending::Gps;
-            return true;
-        case INPUT_BROKER_SEND_PING:
-            _app.say("position sent to the mesh");
-            return true;
-        case INPUT_BROKER_SHUTDOWN:
-            _app.say("shutting down...");
-            return true;
-        case INPUT_BROKER_FACTORY_RST:
-            _app.say("factory reset - restarting...");
-            return true;
-        default:
-            return false;
-        }
-    }
-
-    void announcePending()
-    {
-        switch (_pendingToast) {
-        case Pending::Gps:
-            _app.say(config.position.gps_mode == meshtastic_Config_PositionConfig_GpsMode_ENABLED ? "GPS on" : "GPS off");
-            break;
-        case Pending::Mute:
-            if (externalNotificationModule)
-                _app.say(externalNotificationModule->getMute() ? "alerts muted" : "alerts on");
-            break;
-        case Pending::Bluetooth:
-            _app.say(config.bluetooth.enabled ? "Bluetooth on - restarting..." : "Bluetooth off");
-            break;
-        case Pending::None:
-            return;
-        }
-        _pendingToast = Pending::None;
+        if (say)
+            _app.say(say, now);
         _dirty = true;
     }
 
@@ -493,11 +535,11 @@ class PagerUiThread : public concurrency::OSThread
     {
         if (e->inputEvent == INPUT_BROKER_NONE && !e->kbchar)
             return 0; // e.g. the keyboard light shortcut
+        if (classify(e) != Shortcut::None)
+            return 0; // the firmware's to carry out; EarlyInput already noted it
         const bool wheel = e->source && strcmp(e->source, "RotaryEncoder") == 0;
         const bool wasAwake = _awake;
         wake();
-        if (shortcut(e))
-            return 0; // a system shortcut: the firmware does it, the UI says what happened
         if (!wasAwake)
             return 0; // the first touch only lights the screen
 
@@ -569,6 +611,7 @@ class PagerUiThread : public concurrency::OSThread
     bool _poweringOff = false;
     bool _fullFrame = true;
     uint8_t _brightness = pagerBrightness();
+    uint32_t _brightnessChangedAt = 0;
     Window _win;
     uint32_t _winStart = 0, _loggedAt = 0;
     int _theme = pagerui::themeId();
@@ -596,9 +639,16 @@ void pagerUiDeepSleep()
         pagerUiThread->powerOff();
 }
 
+void pagerUiEarlyInput()
+{
+    if (inputBroker)
+        earlyInput.observer.observe(inputBroker);
+}
+
 void setupPagerUi()
 {
     setupDisplay();
     pagerUiThread = new PagerUiThread();
+    uiThreadForShortcuts = pagerUiThread;
 }
 #endif

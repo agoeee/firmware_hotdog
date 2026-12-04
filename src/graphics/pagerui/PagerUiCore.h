@@ -80,7 +80,7 @@ class App
     int selected() const { return _index; }
     bool animating() const;
     // A short message over whatever screen is showing, e.g. what a button shortcut did
-    void say(const char *msg) { _toast.say(msg, _now); }
+    void say(const char *msg, uint32_t now) { _toast.say(msg, now); }
     bool transitioning() const { return _trans != Trans::None || _pending != Trans::None; }
 
   private:

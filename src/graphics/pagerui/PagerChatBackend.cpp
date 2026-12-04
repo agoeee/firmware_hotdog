@@ -431,6 +431,11 @@ void pagerChatService(uint32_t nowMs)
         save();
 }
 
+void pagerChatStopSaving()
+{
+    wiped = true;
+}
+
 uint32_t pagerChatSaves()
 {
     return saves;

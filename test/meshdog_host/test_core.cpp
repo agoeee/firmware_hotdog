@@ -52,7 +52,7 @@ int main()
     for (int t = 5000; t < 7000; t += 30)
         a.tick(t);
     assert(!a.animating());
-    a.say("brightness 50%"); // a button shortcut's message shows over the screen, then goes
+    a.say("brightness 50%", 7000); // a button shortcut's message shows over the screen, then goes
     assert(a.animating());
     shot(a, "toast.ppm", 7100, true);
     shot(a, "toast_gone.ppm", 10500, true);
