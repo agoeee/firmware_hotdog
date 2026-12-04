@@ -97,10 +97,24 @@ void App::lock()
 {
     _screen = Screen::Lock;
     _slide = 0;
+    _pending = _trans = Trans::None;
+}
+
+void App::goLock()
+{
+    lock();
+    begin(Trans::Lock);
+}
+
+void App::goHome(Trans t)
+{
+    begin(t);
+    _screen = Screen::Home;
 }
 
 void App::open(Screen s)
 {
+    begin(Trans::Forward);
     _screen = s;
     if (s == Screen::Messages)
         model.unread = 0;
@@ -111,23 +125,26 @@ void App::open(Screen s)
 void App::input(Key k, char c)
 {
     if (_screen == Screen::Settings && settings && k != Key::Button) {
+        const int depth = settings->depth();
         if (!settings->input(k, c, _now))
-            _screen = Screen::Home;
+            goHome(Trans::Back);
+        else if (settings->depth() != depth)
+            begin(settings->depth() > depth ? Trans::Forward : Trans::Back);
         return;
     }
     if (k == Key::Cancel)
         k = Key::Back;
     if (k == Key::Button) {
         if (_screen == Screen::Lock)
-            _screen = Screen::Home;
+            goHome(Trans::Unlock);
         else
-            lock();
+            goLock();
         return;
     }
     if (_screen == Screen::Lock) {
         // Only a wheel press unlocks (Enter is the same event): keys get pressed in pockets.
         if (k == Key::Press)
-            _screen = Screen::Home;
+            goHome(Trans::Unlock);
         else {
             _hint = true;
             _hintStart = _now;
@@ -142,7 +159,7 @@ void App::input(Key k, char c)
         } else if (k == Key::Press) {
             open(TARGETS[_index]);
         } else if (k == Key::Back) {
-            lock();
+            goLock();
         } else if (k == Key::Char) {
             if (c == 'm')
                 open(Screen::Messages);
@@ -151,12 +168,12 @@ void App::input(Key k, char c)
             else if (c == 's')
                 open(Screen::Settings);
             else if (c == 'l')
-                lock();
+                goLock();
         }
         return;
     }
     if (k == Key::Back)
-        _screen = Screen::Home;
+        goHome(Trans::Back);
 }
 
 void App::tick(uint32_t nowMs)
@@ -174,7 +191,42 @@ void App::tick(uint32_t nowMs)
 
 bool App::animating() const
 {
-    return _screen == Screen::Lock || _slide != 0 || (_screen == Screen::Settings && settings && settings->animating(_now));
+    return _screen == Screen::Lock || _slide != 0 || _trans != Trans::None || _pending != Trans::None ||
+           (_screen == Screen::Settings && settings && settings->animating(_now));
+}
+
+void App::drawFrame(lgfx::LGFX_Sprite &g)
+{
+    uint16_t *buf = (uint16_t *)g.getBuffer();
+    const size_t bytes = (size_t)WIDTH * HEIGHT * sizeof(uint16_t);
+    const bool can = buf && _from && _to && g.width() == WIDTH && g.height() == HEIGHT;
+    if (_pending != Trans::None && can) {
+        if (_pending == Trans::Unlock) {
+            // Start from the lock screen without its hot dog: the animation runs it off and back
+            const Screen s = _screen;
+            _screen = Screen::Lock;
+            _hideMascot = true;
+            draw(g);
+            _screen = s;
+            _hideMascot = false;
+        }
+        memcpy(_from, buf, bytes); // what is on screen now is where the change starts
+        _trans = _pending;
+        _transStart = _now;
+        _transFrame = 0;
+    }
+    _pending = Trans::None;
+    const uint32_t elapsed = _now - _transStart;
+    const uint32_t total = transitionMs(_trans);
+    if (_trans != Trans::None && (!can || elapsed >= total))
+        _trans = Trans::None;            // finished: this frame is the plain screen
+    _hideMascot = _trans == Trans::Lock; // it lands where the lock screen's hot dog stands
+    draw(g);
+    _hideMascot = false;
+    if (_trans == Trans::None)
+        return;
+    memcpy(_to, buf, bytes);
+    composeTransition(_trans, g, _from, _to, (float)elapsed / total, elapsed, _transFrame++);
 }
 
 void App::draw(lgfx::LGFXBase &g)
@@ -214,7 +266,7 @@ void App::drawStatus(lgfx::LGFXBase &g, bool withClock)
     if (withClock)
         text(g, model.clock, WIDTH / 2, 1, TEXT, &fonts::Font2, lgfx::textdatum_t::top_center);
 
-    char batt[12] = "--%";
+    char batt[16] = "--%";
     if (model.battery >= 0)
         snprintf(batt, sizeof(batt), "%s%d%%", model.charging ? "+" : "", model.battery);
     const bool low = model.battery >= 0 && model.battery <= 15 && !model.charging;
@@ -245,7 +297,8 @@ void App::drawLock(lgfx::LGFXBase &g)
     }
 
     const bool excited = model.unread > 0;
-    drawHotdog(g, 240, ground, _now, excited);
+    if (!_hideMascot) // the screen-change animation is drawing it instead
+        drawHotdog(g, MASCOT_X, MASCOT_GROUND, _now, excited);
 
     const char *say = nullptr;
     static const char *const QUIPS[] = {"relish the signal", "i'm on a roll", "mustard the courage", "frankly, all clear",
@@ -256,7 +309,7 @@ void App::drawLock(lgfx::LGFXBase &g)
         say = "i'm running cold...";
     else if ((_now / 4000) % 3 == 0)
         say = QUIPS[(_now / 12000) % 5];
-    if (say) {
+    if (say && !_hideMascot) {
         g.setFont(&fonts::Font2);
         const int w = g.textWidth(say) + 16;
         g.fillRoundRect(296, 74, w, 24, 8, rgb(g, TEXT));

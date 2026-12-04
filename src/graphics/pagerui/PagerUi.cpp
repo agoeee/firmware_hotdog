@@ -110,6 +110,11 @@ class PagerUiThread : public concurrency::OSThread
     {
         // Copy of what the panel shows. The first frame is sent whole (the boot screen may be up), then only changes.
         _shown = (uint16_t *)heap_caps_calloc(pagerui::WIDTH * pagerui::HEIGHT, sizeof(uint16_t), MALLOC_CAP_SPIRAM);
+        // The old and new pictures for screen-change animations; without them changes are instant
+        uint16_t *from = (uint16_t *)heap_caps_malloc(pagerui::WIDTH * pagerui::HEIGHT * 2, MALLOC_CAP_SPIRAM);
+        uint16_t *to = (uint16_t *)heap_caps_malloc(pagerui::WIDTH * pagerui::HEIGHT * 2, MALLOC_CAP_SPIRAM);
+        if (from && to)
+            _app.setFrameBuffers(from, to);
         _lastActivity = millis();
         _app.settings = new pagerui::Settings(pagerSettingsBackend());
         if (inputBroker)
@@ -142,11 +147,13 @@ class PagerUiThread : public concurrency::OSThread
         _app.tick(now);
         if (_dirty || _app.animating()) {
             _dirty = false;
-            _app.draw(_canvas);
+            _app.drawFrame(_canvas);
             present();
         }
         if (!_app.animating())
             return 100;
+        if (_app.transitioning())
+            return 10; // as fast as the panel takes frames
         return _app.screen() == pagerui::Screen::Lock ? 80 : 30;
     }
 
