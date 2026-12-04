@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "src/graphics/pagerui/**"
+      - "src/**"
+      - "bin/meshdog_*"
       - "variants/esp32s3/tlora-pager/**"
       - ".github/workflows/meshdog.yml"
 
