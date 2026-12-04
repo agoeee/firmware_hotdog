@@ -4,10 +4,13 @@
 #include <string.h>
 using namespace pagerui;
 static lgfx::LGFX_Sprite c;
-static void shot(App &a, const char *n, uint32_t t)
+static void shot(App &a, const char *n, uint32_t t, bool frame = false)
 {
     a.tick(t);
-    a.draw(c);
+    if (frame)
+        a.drawFrame(c); // what the device draws: transitions and messages on top
+    else
+        a.draw(c);
     FILE *f = fopen(n, "wb");
     fprintf(f, "P6\n480 222\n255\n");
     for (int y = 0; y < 222; y++)
@@ -48,6 +51,11 @@ int main()
     assert(a.selected() == 3 && a.animating()); // wraps to the last of four cards
     for (int t = 5000; t < 7000; t += 30)
         a.tick(t);
+    assert(!a.animating());
+    a.say("brightness 50%"); // a button shortcut's message shows over the screen, then goes
+    assert(a.animating());
+    shot(a, "toast.ppm", 7100, true);
+    shot(a, "toast_gone.ppm", 10500, true);
     assert(!a.animating());
     a.input(Key::Next);
     a.input(Key::Next);

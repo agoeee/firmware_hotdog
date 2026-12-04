@@ -361,27 +361,53 @@ const char *const UI_FILE = "/prefs/meshdog_ui.bin";
 constexpr uint8_t UI_MAGIC = 0x4D; // 'M'
 } // namespace
 
+namespace
+{
+uint8_t savedBrightness = BRIGHTNESS_DEFAULT;
+
+// [magic, theme, brightness]; files from before brightness have two bytes
+void storeUi()
+{
+    const uint8_t b[3] = {UI_MAGIC, (uint8_t)pagerui::themeId(), savedBrightness};
+    SafeFile f(UI_FILE, true);
+    f.write(b, sizeof(b));
+    f.close();
+}
+} // namespace
+
 void pagerLoadTheme()
 {
-    uint8_t b[2] = {0, 0};
+    uint8_t b[3] = {0, 0, 0};
+    size_t got = 0;
     {
         concurrency::LockGuard g(spiLock);
         File f = FSCom.exists(UI_FILE) ? FSCom.open(UI_FILE, FILE_O_READ) : File();
         if (f) {
-            f.read(b, sizeof(b));
+            got = f.read(b, sizeof(b));
             f.close();
         }
     }
-    pagerui::setTheme(b[0] == UI_MAGIC ? b[1] : pagerui::THEME_HOTDOG);
+    const bool ok = got >= 2 && b[0] == UI_MAGIC;
+    pagerui::setTheme(ok ? b[1] : pagerui::THEME_HOTDOG);
+    if (ok && got >= 3 && b[2] >= 16)
+        savedBrightness = b[2];
 }
 
 void pagerStoreTheme(int id)
 {
     pagerui::setTheme(id);
-    const uint8_t b[2] = {UI_MAGIC, (uint8_t)pagerui::themeId()};
-    SafeFile f(UI_FILE, true);
-    f.write(b, sizeof(b));
-    f.close();
+    storeUi();
+}
+
+uint8_t pagerBrightness()
+{
+    return savedBrightness;
+}
+
+void pagerStoreBrightness(uint8_t level)
+{
+    savedBrightness = level;
+    storeUi();
 }
 
 bool pagerSendAdmin(const meshtastic_AdminMessage &m)

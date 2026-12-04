@@ -1,6 +1,7 @@
 // Screens and navigation for the T-LoRa Pager UI. No Meshtastic or Arduino dependencies, so it also builds on a PC.
 #pragma once
 #include "PagerTransitions.h"
+#include "PagerUiDraw.h"
 #include <LovyanGFX.hpp>
 #include <stdint.h>
 
@@ -78,6 +79,8 @@ class App
     Screen screen() const { return _screen; }
     int selected() const { return _index; }
     bool animating() const;
+    // A short message over whatever screen is showing, e.g. what a button shortcut did
+    void say(const char *msg) { _toast.say(msg, _now); }
     bool transitioning() const { return _trans != Trans::None || _pending != Trans::None; }
 
   private:
@@ -100,6 +103,7 @@ class App
     uint32_t _hintStart = 0;
     Trans _pending = Trans::None, _trans = Trans::None;
     bool _hideMascot = false;
+    Notice _toast;
     uint32_t _transStart = 0, _transFrame = 0;
     uint16_t *_from = nullptr, *_to = nullptr;
     bool _hint = false;

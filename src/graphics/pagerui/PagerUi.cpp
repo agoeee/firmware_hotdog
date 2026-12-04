@@ -24,6 +24,7 @@
 #include "main.h"
 #include "mesh/Default.h"
 #include "mesh/Throttle.h"
+#include "modules/ExternalNotificationModule.h"
 #include "modules/TextMessageModule.h"
 #include "sleep.h"
 #include <LovyanGFX.hpp>
@@ -203,6 +204,7 @@ class PagerUiThread : public concurrency::OSThread
             _chatVersion = pagerChatStore().version();
             _dirty = true;
         }
+        announcePending();
         if (!_awake)
             return 1000; // a wake runs the thread at once, so dark it only needs to tick over
 
@@ -235,6 +237,80 @@ class PagerUiThread : public concurrency::OSThread
     }
 
   private:
+    // Shortcuts the firmware carries out (BOOT double/triple press, Fn keys) and that the standard screen
+    // would announce. Some are read back next tick, once the firmware has acted.
+    enum class Pending : uint8_t { None, Gps, Mute, Bluetooth };
+    Pending _pendingToast = Pending::None;
+
+    bool shortcut(const InputEvent *e)
+    {
+        switch (e->kbchar) {
+        case INPUT_BROKER_MSG_BRIGHTNESS_UP:
+        case INPUT_BROKER_MSG_BRIGHTNESS_DOWN: {
+            const int step = e->kbchar == INPUT_BROKER_MSG_BRIGHTNESS_UP ? 32 : -32;
+            int b = (int)_brightness + step;
+            _brightness = (uint8_t)(b < 16 ? 16 : b > 255 ? 255 : b);
+            {
+                concurrency::LockGuard guard(spiLock);
+                _panel.setBrightness(_brightness);
+            }
+            pagerStoreBrightness(_brightness);
+            char msg[24];
+            snprintf(msg, sizeof(msg), "brightness %d%%", _brightness * 100 / 255);
+            _app.say(msg);
+            return true;
+        }
+        case INPUT_BROKER_MSG_MUTE_TOGGLE:
+            _pendingToast = Pending::Mute;
+            return true;
+        case INPUT_BROKER_MSG_BLUETOOTH_TOGGLE:
+            _pendingToast = Pending::Bluetooth;
+            return true;
+        case INPUT_BROKER_MSG_REBOOT:
+            _app.say("restarting...");
+            return true;
+        default:
+            break;
+        }
+        switch (e->inputEvent) {
+        case INPUT_BROKER_GPS_TOGGLE:
+        case INPUT_BROKER_PRIVACY_TOGGLE:
+            _pendingToast = Pending::Gps;
+            return true;
+        case INPUT_BROKER_SEND_PING:
+            _app.say("position sent to the mesh");
+            return true;
+        case INPUT_BROKER_SHUTDOWN:
+            _app.say("shutting down...");
+            return true;
+        case INPUT_BROKER_FACTORY_RST:
+            _app.say("factory reset - restarting...");
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    void announcePending()
+    {
+        switch (_pendingToast) {
+        case Pending::Gps:
+            _app.say(config.position.gps_mode == meshtastic_Config_PositionConfig_GpsMode_ENABLED ? "GPS on" : "GPS off");
+            break;
+        case Pending::Mute:
+            if (externalNotificationModule)
+                _app.say(externalNotificationModule->getMute() ? "alerts muted" : "alerts on");
+            break;
+        case Pending::Bluetooth:
+            _app.say(config.bluetooth.enabled ? "Bluetooth on - restarting..." : "Bluetooth off");
+            break;
+        case Pending::None:
+            return;
+        }
+        _pendingToast = Pending::None;
+        _dirty = true;
+    }
+
     struct Window { // one second of measurements
         uint32_t frames = 0, drawUs = 0, drawMaxUs = 0, busUs = 0, bytes = 0;
     };
@@ -309,7 +385,7 @@ class PagerUiThread : public concurrency::OSThread
             _win.bytes += pagerui::WIDTH * pagerui::HEIGHT * 2;
         }
         if (!_lit) {
-            _panel.setBrightness(BRIGHTNESS_DEFAULT);
+            _panel.setBrightness(_brightness);
             _lit = true;
         }
     }
@@ -420,6 +496,8 @@ class PagerUiThread : public concurrency::OSThread
         const bool wheel = e->source && strcmp(e->source, "RotaryEncoder") == 0;
         const bool wasAwake = _awake;
         wake();
+        if (shortcut(e))
+            return 0; // a system shortcut: the firmware does it, the UI says what happened
         if (!wasAwake)
             return 0; // the first touch only lights the screen
 
@@ -490,6 +568,7 @@ class PagerUiThread : public concurrency::OSThread
     bool _panelAsleep = false;
     bool _poweringOff = false;
     bool _fullFrame = true;
+    uint8_t _brightness = pagerBrightness();
     Window _win;
     uint32_t _winStart = 0, _loggedAt = 0;
     int _theme = pagerui::themeId();
@@ -508,7 +587,7 @@ void showPagerBootStatus(const char *status)
     pagerui::drawSplash(*sharedCanvas, status, "v" xstr(APP_VERSION_SHORT));
     concurrency::LockGuard guard(spiLock);
     sharedCanvas->pushSprite(0, 0);
-    sharedPanel->setBrightness(BRIGHTNESS_DEFAULT);
+    sharedPanel->setBrightness(pagerBrightness());
 }
 
 void pagerUiDeepSleep()
