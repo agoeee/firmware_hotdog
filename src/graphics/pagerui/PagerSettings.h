@@ -171,7 +171,7 @@ class Settings
     void open();                             // called each time the settings screen is entered
     bool input(Key k, char c, uint32_t now); // false: leave the settings screen
     void draw(lgfx::LGFXBase &g, uint32_t now);
-    int changes() const;
+    int changes() const; // counted once after each edit, not on every frame
     bool animating(uint32_t now) const { return _mode == Mode::Edit || _notice.active(now); }
 
     // Checks every field against the structures it edits. False, with a reason, if one is wrong.
@@ -229,6 +229,7 @@ class Settings
     const Field *_editField = nullptr;
     const Field *_confirmField = nullptr;
     Notice _notice;
+    mutable int _changes = -1; // cached count; -1 = count again
     bool _restarting = false;
 };
 

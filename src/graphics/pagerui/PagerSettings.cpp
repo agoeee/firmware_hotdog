@@ -815,6 +815,7 @@ bool Settings::rowVisible(const Field &f, int chan) const
 
 void Settings::rebuild()
 {
+    _changes = -1; // every edit ends in a rebuild
     Level &lv = _stack[_depth];
     const Page &p = PAGES[lv.page];
     _rowCount = 0;
@@ -847,6 +848,8 @@ bool Settings::changed(const Field &f, int chan) const
 
 int Settings::changes() const
 {
+    if (_changes >= 0)
+        return _changes;
     int n = 0;
     for (int p = 0; p < P_COUNT; p++) {
         const Page &pg = PAGES[p];
@@ -856,7 +859,7 @@ int Settings::changes() const
                 if (changed(pg.fields[i], c))
                     n++;
     }
-    return n;
+    return _changes = n;
 }
 
 void Settings::value(const Field &f, int chan, char *buf, size_t n) const
