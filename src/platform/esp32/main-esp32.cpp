@@ -74,7 +74,9 @@ static bool bluetoothMemoryReleaseWarned;
 #if !defined(CONFIG_IDF_TARGET_ESP32S2) && !MESHTASTIC_EXCLUDE_BLUETOOTH
 static bool isNetworkConfiguredToDisableBluetooth()
 {
-#if HAS_WIFI
+#if defined(MESHDOG_BT_WITH_WIFI)
+    return false; // MeshDog pager: the ESP32-S3 shares the radio between both, and PSRAM leaves room for both stacks
+#elif HAS_WIFI
     return isWifiAvailable();
 #elif defined(USE_WS5500) || defined(USE_CH390D)
     return config.network.wifi_enabled;
@@ -132,7 +134,7 @@ void setBluetoothEnable(bool enable)
 
 #if defined(USE_WS5500) || defined(USE_CH390D)
     if ((config.bluetooth.enabled == true) && (config.network.wifi_enabled == false))
-#elif HAS_WIFI
+#elif HAS_WIFI && !defined(MESHDOG_BT_WITH_WIFI)
     if (!isWifiAvailable() && config.bluetooth.enabled == true)
 #else
     if (config.bluetooth.enabled == true)

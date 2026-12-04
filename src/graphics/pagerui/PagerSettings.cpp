@@ -355,7 +355,7 @@ const Field F_BLUETOOTH[] = {
 };
 
 const Field F_NETWORK[] = {
-    F_BOOL("WiFi", config.network.wifi_enabled).note("turns Bluetooth off"),
+    F_BOOL("WiFi", config.network.wifi_enabled).note("Bluetooth stays on"),
     F_TEXT("SSID", config.network.wifi_ssid, 32).when(wifiOn),
     F_TEXT("Password", config.network.wifi_psk, 64).when(wifiOn).note(SECRET),
     F_ENUM("Address", config.network.address_mode, C_ADDRESS_MODE).when(wifiOn),

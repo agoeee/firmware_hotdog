@@ -53,6 +53,16 @@ jobs:
           python3 bin/meshdog_size.py "$elf" "$nm" 15 > size.txt
           msg=$(cat size.txt); msg=${msg//'%'/'%25'}; msg=${msg//$'\r'/'%0D'}; msg=${msg//$'\n'/'%0A'}
           echo "::notice title=Size report::$msg"
+      # Radio sharing settings the prebuilt framework was compiled with (Bluetooth and WiFi together)
+      - name: Coexistence settings
+        continue-on-error: true
+        shell: bash
+        run: |
+          cfg=$(find ~/.platformio/packages -path '*esp32s3*' -name sdkconfig.h | head -n 1)
+          [ -n "$cfg" ] || { echo "::warning title=Coexistence::no sdkconfig.h found"; exit 0; }
+          msg=$(grep -E 'COEX|SPIRAM_TRY_ALLOCATE_WIFI|SPIRAM_USE_MALLOC|NIMBLE_MEM_ALLOC|BT_NIMBLE_ENABLED' "$cfg" | head -n 20)
+          msg=${msg//'%'/'%25'}; msg=${msg//$'\n'/'%0A'}
+          echo "::notice title=Coexistence::$msg"
       # Repeat the errors as an annotation so they show on the run summary page
       - name: Summarise build errors
         if: failure()
