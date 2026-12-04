@@ -1,6 +1,5 @@
 name: Build hotdog pager UI
 
-
 on:
   workflow_dispatch:
   push:
