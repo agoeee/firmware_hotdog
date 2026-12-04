@@ -3,6 +3,7 @@
 // copies to the backend. Builds on a PC as well as the device (no Arduino or firmware calls).
 #pragma once
 #include "PagerUiCore.h"
+#include "PagerUiDraw.h"
 #include "meshtastic/admin.pb.h"
 #include "meshtastic/localonly.pb.h"
 #include <stddef.h>
@@ -171,7 +172,7 @@ class Settings
     bool input(Key k, char c, uint32_t now); // false: leave the settings screen
     void draw(lgfx::LGFXBase &g, uint32_t now);
     int changes() const;
-    bool animating(uint32_t now) const { return _mode == Mode::Edit || (_noticeUntil && now - _noticeAt < 3000); }
+    bool animating(uint32_t now) const { return _mode == Mode::Edit || _notice.active(now); }
 
     // Checks every field against the structures it edits. False, with a reason, if one is wrong.
     static bool checkTables(char *err, size_t n);
@@ -182,7 +183,7 @@ class Settings
     const Staged &staged() const { return *_staged; }
     const Staged &live() const { return *_live; }
     bool editing() const { return _mode != Mode::Browse; }
-    const char *notice() const { return _notice; }
+    const char *notice() const { return _notice.text; }
 
   private:
     enum class Mode : uint8_t { Browse, Pick, Edit, Confirm };
@@ -204,7 +205,6 @@ class Settings
     void pickChoice(uint32_t now);
     bool save(uint32_t now); // false if nothing was sent
     bool offered(const Field &f, int32_t value) const;
-    void say(const char *msg, uint32_t now);
     bool rowVisible(const Field &f, int chan) const;
     void value(const Field &f, int chan, char *buf, size_t n) const;
     bool changed(const Field &f, int chan) const;
@@ -228,9 +228,7 @@ class Settings
     char _edit[232];
     const Field *_editField = nullptr;
     const Field *_confirmField = nullptr;
-    char _notice[80] = "";
-    uint32_t _noticeAt = 0;
-    bool _noticeUntil = false;
+    Notice _notice;
     bool _restarting = false;
 };
 

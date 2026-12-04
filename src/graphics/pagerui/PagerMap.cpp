@@ -13,12 +13,6 @@ constexpr int TOP = 18; // below the status bar
 constexpr int MIN_Z = 2, MAX_Z = 18;
 constexpr int TILE = 256;
 
-uint32_t badge(uint32_t num)
-{
-    static const uint32_t colors[] = {0x3dffa8, 0x5ec8ff, 0xe6b955, 0xff8fb1, 0xb59dff, 0x8fe388, 0xff9f5e, 0x6fe0d6};
-    return colors[(num * 2654435761U) >> 29];
-}
-
 double metresPerPixel(int32_t lat, int z)
 {
     return 156543.03392 * cos(lat / 1e7 * M_PI / 180) / (double)(1L << z);
@@ -229,13 +223,13 @@ void MapView::draw(lgfx::LGFXBase &g, uint32_t now)
         if (x < -30 || x > WIDTH + 30 || y < TOP - 20 || y > HEIGHT + 20)
             continue;
         const bool sel = i == _sel;
-        g.fillCircle(x, y, 3, rgb(g, badge(_pts[i].num)));
+        g.fillCircle(x, y, 3, rgb(g, badgeColor(_pts[i].num)));
         if (sel)
             g.drawCircle(x, y, 8, rgb(g, 0xffffff));
         if (_z >= 9 || sel) {
             g.setFont(&fonts::Font0);
             const int w = g.textWidth(_pts[i].shortName) + 6;
-            g.fillRoundRect(x + 5, y - 13, w, 11, 3, rgb(g, sel ? 0xffffff : badge(_pts[i].num)));
+            g.fillRoundRect(x + 5, y - 13, w, 11, 3, rgb(g, sel ? 0xffffff : badgeColor(_pts[i].num)));
             g.setTextColor(rgb(g, BG));
             g.setTextDatum(lgfx::textdatum_t::top_left);
             char sn[8];
@@ -281,10 +275,7 @@ void MapView::draw(lgfx::LGFXBase &g, uint32_t now)
             if (_haveUs) {
                 float m, br;
                 distanceBearing(_usLat, _usLon, _pts[_sel].lat, _pts[_sel].lon, m, br);
-                if (_nodes.imperial())
-                    snprintf(dist, sizeof(dist), m < 1609 ? "%.0f ft" : "%.1f mi", m < 1609 ? m * 3.28084f : m / 1609.34f);
-                else
-                    snprintf(dist, sizeof(dist), m < 1000 ? "%.0f m" : "%.1f km", m < 1000 ? m : m / 1000);
+                distanceText(m, _nodes.imperial(), dist, sizeof(dist));
             }
             char when[16] = "";
             const uint32_t t = _nodes.now();

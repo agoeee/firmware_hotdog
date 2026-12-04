@@ -212,16 +212,9 @@ bool ChatStore::deserialize(const uint8_t *buf, size_t n)
 
 // ---- screens -------------------------------------------------------------------------
 
-void Chats::say(const char *msg, uint32_t now)
-{
-    snprintf(_notice, sizeof(_notice), "%s", msg);
-    _noticeAt = now;
-    _noticeOn = true;
-}
-
 bool Chats::animating(uint32_t now) const
 {
-    return _inChat || (_noticeOn && now - _noticeAt < 3000); // the cursor blinks in a chat
+    return _inChat || _notice.active(now); // the cursor blinks in a chat
 }
 
 void Chats::open()
@@ -302,7 +295,7 @@ void Chats::sendDraft(uint32_t now)
     char why[64] = "";
     const uint32_t id = _backend.send(_cur, _draft, why, sizeof(why));
     if (!id) {
-        say(why[0] ? why : "could not send", now);
+        _notice.say(why[0] ? why : "could not send", now);
         return;
     }
     ChatMsg m{};
@@ -329,7 +322,7 @@ bool Chats::input(Key k, char c, uint32_t now)
             if (len < TEXT_MAX)
                 _draft[len] = c, _draft[len + 1] = 0;
             else
-                say("200 bytes at most", now);
+                _notice.say("200 bytes at most", now);
         } else if (k == Key::Press) {
             sendDraft(now);
         } else if (k == Key::Back && _draft[0]) {
@@ -379,10 +372,8 @@ void Chats::drawList(lgfx::LGFXBase &g, uint32_t now)
         const Conversation &c = _conv[i];
         const int y = LIST_Y + r * ROW_H;
         const bool sel = i == _index;
-        if (sel) {
-            g.fillRect(0, y - 1, WIDTH, ROW_H, rgb(g, PANEL));
-            g.fillRect(0, y - 1, 3, ROW_H, rgb(g, ACCENT));
-        }
+        if (sel)
+            rowHighlight(g, y, ROW_H);
         char t[44];
         title(c, t, sizeof(t));
         char tc[44];
@@ -529,14 +520,7 @@ void Chats::draw(lgfx::LGFXBase &g, uint32_t now)
         drawChat(g, now);
     else
         drawList(g, now);
-    if (_noticeOn && now - _noticeAt < 3000) {
-        g.setFont(&fonts::Font2);
-        const int w = g.textWidth(_notice) + 24;
-        g.fillRoundRect(WIDTH / 2 - w / 2, 160, w, 20, 6, rgb(g, AMBER));
-        text(g, _notice, WIDTH / 2, 162, BG, &fonts::Font2, lgfx::textdatum_t::top_center);
-    } else {
-        _noticeOn = false;
-    }
+    _notice.draw(g, now, 160);
 }
 
 } // namespace pagerui

@@ -2,6 +2,7 @@
 // Builds on a PC as well as the device (no Arduino or firmware calls).
 #pragma once
 #include "PagerUiCore.h"
+#include "PagerUiDraw.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -78,7 +79,7 @@ class Nodes
     int shown() const { return _count; }
     uint32_t selectedNode() const { return _count ? _nums[_index] : 0; }
     const char *filter() const { return _filter; }
-    const char *notice() const { return _notice; }
+    const char *notice() const { return _notice.text; }
 
   private:
     void refresh(uint32_t now);
@@ -86,7 +87,6 @@ class Nodes
     void drawDetail(lgfx::LGFXBase &g, uint32_t now);
     int detailRows(const NodeInfo &n, char labels[][24], char values[][64], int max, bool *action);
     void activateDetail(uint32_t now);
-    void say(const char *msg, uint32_t now);
 
     NodesBackend &_backend;
     static constexpr int MAX = 512;
@@ -103,14 +103,14 @@ class Nodes
     bool _confirmRemove = false;
     uint32_t _chatRequest = 0;
 
-    char _notice[64] = "";
-    uint32_t _noticeAt = 0;
-    bool _noticeOn = false;
+    Notice _notice;
 };
 
 // Distance in metres and initial bearing in degrees between two points in 1e-7 degrees.
 void distanceBearing(int32_t lat1, int32_t lon1, int32_t lat2, int32_t lon2, float &metres, float &bearing);
 // "5 s", "3 min", "2 h", "4 d"
 void ago(uint32_t seconds, char *buf, size_t n);
+// "350 m" / "2.4 km", or feet and miles
+void distanceText(float metres, bool imperial, char *buf, size_t n);
 
 } // namespace pagerui

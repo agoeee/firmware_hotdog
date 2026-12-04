@@ -3,6 +3,7 @@
 #include <LovyanGFX.hpp>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace pagerui
@@ -55,5 +56,55 @@ inline void fit(lgfx::LGFXBase &g, char *s, int w)
             return;
     }
 }
+
+// The highlight behind the selected row of a list: a panel band with an accent bar on the left.
+inline void rowHighlight(lgfx::LGFXBase &g, int y, int h)
+{
+    g.fillRect(0, y - 1, 480, h, rgb(g, PANEL));
+    g.fillRect(0, y - 1, 3, h, rgb(g, ACCENT));
+}
+
+// A scroll bar at the right edge for a list of total rows showing visible from top.
+inline void scrollBar(lgfx::LGFXBase &g, int listY, int rowH, int visible, int total, int top)
+{
+    if (total <= visible)
+        return;
+    const int trackH = visible * rowH, barH = trackH * visible / total;
+    g.fillRect(480 - 3, listY + (trackH - barH) * top / (total - visible), 2, barH, rgb(g, ACCENT_DIM));
+}
+
+// A steady colour per node, for its badge on lists and the map.
+inline uint32_t badgeColor(uint32_t num)
+{
+    static const uint32_t colors[] = {0x3dffa8, 0x5ec8ff, 0xe6b955, 0xff8fb1, 0xb59dff, 0x8fe388, 0xff9f5e, 0x6fe0d6};
+    return colors[(num * 2654435761U) >> 29];
+}
+
+// A short message in an amber pill that times out after three seconds.
+struct Notice {
+    char text[80] = "";
+    uint32_t at = 0;
+    bool on = false;
+    void say(const char *msg, uint32_t now)
+    {
+        snprintf(text, sizeof(text), "%s", msg);
+        at = now;
+        on = true;
+    }
+    bool active(uint32_t now) const { return on && now - at < 3000; }
+    // Draws it centred at y while it lasts (always, if hold); returns whether it showed.
+    bool draw(lgfx::LGFXBase &g, uint32_t now, int y, bool hold = false)
+    {
+        if (!on || (!hold && now - at >= 3000)) {
+            on = false;
+            return false;
+        }
+        g.setFont(&fonts::Font2);
+        const int w = g.textWidth(text) + 24;
+        g.fillRoundRect(240 - w / 2, y, w, 20, 6, rgb(g, AMBER));
+        pagerui::text(g, text, 240, y + 2, BG, &fonts::Font2, lgfx::textdatum_t::top_center);
+        return true;
+    }
+};
 
 } // namespace pagerui

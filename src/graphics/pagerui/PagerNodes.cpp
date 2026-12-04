@@ -43,32 +43,10 @@ bool contains(const char *hay, const char *needle)
     return false;
 }
 
-// A steady colour per node for its badge
-uint32_t badgeColor(uint32_t num)
-{
-    static const uint32_t colors[] = {0x3dffa8, 0x5ec8ff, 0xe6b955, 0xff8fb1, 0xb59dff, 0x8fe388, 0xff9f5e, 0x6fe0d6};
-    return colors[(num * 2654435761U) >> 29];
-}
-
 const char *compass(float bearing)
 {
     static const char *const pts[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     return pts[(int)((bearing + 22.5f) / 45.0f) & 7];
-}
-
-void distanceText(float m, bool imperial, char *buf, size_t n)
-{
-    if (imperial) {
-        const float ft = m * 3.28084f;
-        if (ft < 1000)
-            snprintf(buf, n, "%.0f ft", ft);
-        else
-            snprintf(buf, n, "%.1f mi", m / 1609.34f);
-    } else if (m < 1000) {
-        snprintf(buf, n, "%.0f m", m);
-    } else {
-        snprintf(buf, n, "%.1f km", m / 1000);
-    }
 }
 
 } // namespace
@@ -86,6 +64,21 @@ void distanceBearing(int32_t lat1, int32_t lon1, int32_t lat2, int32_t lon2, flo
     bearing = (float)b;
 }
 
+void distanceText(float m, bool imperial, char *buf, size_t n)
+{
+    if (imperial) {
+        const float ft = m * 3.28084f;
+        if (ft < 1000)
+            snprintf(buf, n, "%.0f ft", ft);
+        else
+            snprintf(buf, n, "%.1f mi", m / 1609.34f);
+    } else if (m < 1000) {
+        snprintf(buf, n, "%.0f m", m);
+    } else {
+        snprintf(buf, n, "%.1f km", m / 1000);
+    }
+}
+
 void ago(uint32_t s, char *buf, size_t n)
 {
     if (s < 60)
@@ -98,16 +91,9 @@ void ago(uint32_t s, char *buf, size_t n)
         snprintf(buf, n, "%u d", (unsigned)(s / 86400));
 }
 
-void Nodes::say(const char *msg, uint32_t now)
-{
-    snprintf(_notice, sizeof(_notice), "%s", msg);
-    _noticeAt = now;
-    _noticeOn = true;
-}
-
 bool Nodes::animating(uint32_t now) const
 {
-    return _noticeOn && now - _noticeAt < 3000;
+    return _notice.active(now);
 }
 
 void Nodes::open()
@@ -286,7 +272,7 @@ void Nodes::activateDetail(uint32_t now)
     char note[64] = "";
     _backend.act(_detailNum, a, note, sizeof(note));
     if (note[0])
-        say(note, now);
+        _notice.say(note, now);
     if (a == NodeAction::Remove) {
         _detail = false;
         _refreshed = false;
@@ -368,10 +354,8 @@ void Nodes::drawList(lgfx::LGFXBase &g, uint32_t now)
             continue;
         const int y = LIST_Y + r * ROW_H;
         const bool sel = i == _index;
-        if (sel) {
-            g.fillRect(0, y - 1, WIDTH, ROW_H, rgb(g, PANEL));
-            g.fillRect(0, y - 1, 3, ROW_H, rgb(g, ACCENT));
-        }
+        if (sel)
+            rowHighlight(g, y, ROW_H);
         // badge with the short name
         g.fillRoundRect(8, y, 44, 17, 4, rgb(g, n.ignored ? LINE : badgeColor(n.num)));
         text(g, n.shortName[0] ? n.shortName : "?", 30, y + 1, BG, &fonts::Font2, lgfx::textdatum_t::top_center);
@@ -397,11 +381,7 @@ void Nodes::drawList(lgfx::LGFXBase &g, uint32_t now)
         snprintf(right, sizeof(right), "%s   %s", hops, when);
         text(g, right, WIDTH - 12, y + 1, online ? DIM : LINE, &fonts::Font2, lgfx::textdatum_t::top_right);
     }
-    if (_count > ROWS) {
-        const int trackH = ROWS * ROW_H, barH = trackH * ROWS / _count;
-        const int barY = LIST_Y + (trackH - barH) * _top / (_count - ROWS);
-        g.fillRect(WIDTH - 3, barY, 2, barH, rgb(g, ACCENT_DIM));
-    }
+    scrollBar(g, LIST_Y, ROW_H, ROWS, _count, _top);
     text(g, "press: details   type: find   backspace: back", WIDTH / 2, 190, ACCENT_DIM, &fonts::Font2,
          lgfx::textdatum_t::top_center);
 }
@@ -434,10 +414,8 @@ void Nodes::drawDetail(lgfx::LGFXBase &g, uint32_t now)
         const int i = _dTop + r;
         const int y = LIST_Y + r * ROW_H;
         const bool sel = i == _dIndex;
-        if (sel) {
-            g.fillRect(0, y - 1, WIDTH, ROW_H, rgb(g, PANEL));
-            g.fillRect(0, y - 1, 3, ROW_H, rgb(g, ACCENT));
-        }
+        if (sel)
+            rowHighlight(g, y, ROW_H);
         const bool danger = action[i] && strcmp(labels[i], "Remove") == 0;
         text(g, labels[i], 10, y + 1, action[i] ? (danger ? RED : ACCENT) : (sel ? TEXT : DIM));
         g.setFont(&fonts::Font2);
@@ -449,11 +427,7 @@ void Nodes::drawDetail(lgfx::LGFXBase &g, uint32_t now)
             color = strcmp(values[i], "on") == 0 ? ACCENT : DIM;
         text(g, v, WIDTH - 12, y + 1, color, &fonts::Font2, lgfx::textdatum_t::top_right);
     }
-    if (rows > ROWS) {
-        const int trackH = ROWS * ROW_H, barH = trackH * ROWS / rows;
-        const int barY = LIST_Y + (trackH - barH) * _dTop / (rows - ROWS);
-        g.fillRect(WIDTH - 3, barY, 2, barH, rgb(g, ACCENT_DIM));
-    }
+    scrollBar(g, LIST_Y, ROW_H, ROWS, rows, _dTop);
     text(g, "press: do it   wheel: more   backspace: back", WIDTH / 2, 190, ACCENT_DIM, &fonts::Font2,
          lgfx::textdatum_t::top_center);
 
@@ -473,14 +447,7 @@ void Nodes::draw(lgfx::LGFXBase &g, uint32_t now)
         drawDetail(g, now);
     else
         drawList(g, now);
-    if (_noticeOn && now - _noticeAt < 3000) {
-        g.setFont(&fonts::Font2);
-        const int w = g.textWidth(_notice) + 24;
-        g.fillRoundRect(WIDTH / 2 - w / 2, 168, w, 20, 6, rgb(g, AMBER));
-        text(g, _notice, WIDTH / 2, 170, BG, &fonts::Font2, lgfx::textdatum_t::top_center);
-    } else {
-        _noticeOn = false;
-    }
+    _notice.draw(g, now, 168);
 }
 
 } // namespace pagerui

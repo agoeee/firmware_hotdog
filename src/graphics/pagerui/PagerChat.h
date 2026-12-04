@@ -2,6 +2,7 @@
 // Builds on a PC as well as the device (no Arduino or firmware calls).
 #pragma once
 #include "PagerUiCore.h"
+#include "PagerUiDraw.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -102,7 +103,7 @@ class Chats
     // For tests
     int conversations() const { return _convCount; }
     const char *draft() const { return _draft; }
-    const char *notice() const { return _notice; }
+    const char *notice() const { return _notice.text; }
     bool inChat() const { return _inChat; }
 
   private:
@@ -111,7 +112,6 @@ class Chats
     void drawList(lgfx::LGFXBase &g, uint32_t now);
     void drawChat(lgfx::LGFXBase &g, uint32_t now);
     void sendDraft(uint32_t now);
-    void say(const char *msg, uint32_t now);
 
     ChatStore &_store;
     ChatBackend &_backend;
@@ -127,9 +127,7 @@ class Chats
     int _scroll = 0; // messages hidden below the bottom, for reading back
     char _draft[TEXT_MAX + 1] = "";
 
-    char _notice[64] = "";
-    uint32_t _noticeAt = 0;
-    bool _noticeOn = false;
+    Notice _notice;
 };
 
 } // namespace pagerui

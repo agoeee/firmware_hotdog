@@ -928,13 +928,6 @@ void Settings::value(const Field &f, int chan, char *buf, size_t n) const
     }
 }
 
-void Settings::say(const char *msg, uint32_t now)
-{
-    snprintf(_notice, sizeof(_notice), "%s", msg);
-    _noticeAt = now;
-    _noticeUntil = true;
-}
-
 void Settings::push(int page, int chan)
 {
     if (_depth + 1 >= (int)(sizeof(_stack) / sizeof(_stack[0])))
@@ -1025,7 +1018,7 @@ void Settings::commitEdit(uint32_t now)
         break;
     }
     if (err[0]) {
-        say(err, now);
+        _notice.say(err, now);
         return; // stay in the editor so the entry can be fixed
     }
     markHas(*_staged, f, chan);
@@ -1043,7 +1036,7 @@ void Settings::pickChoice(uint32_t now)
         } else if (choice == 1) {
             memcpy(_staged, _live, sizeof(Staged));
             _restarting = false;
-            say("changes discarded", now);
+            _notice.say("changes discarded", now);
             rebuild();
         }
         return;
@@ -1098,11 +1091,11 @@ bool Settings::offered(const Field &f, int32_t v) const
 bool Settings::save(uint32_t now)
 {
     if (!changes()) {
-        say("nothing to save", now);
+        _notice.say("nothing to save", now);
         return false;
     }
     if (_live->config.security.is_managed) {
-        say("managed by an admin: change it from their node", now);
+        _notice.say("managed by an admin: change it from their node", now);
         return false;
     }
     // Start from what the device has now and change only the fields edited here, so changes made
@@ -1137,17 +1130,17 @@ bool Settings::save(uint32_t now)
     delete fresh;
     delete out;
     if (msg[0]) {
-        say(msg, now);
+        _notice.say(msg, now);
         rebuild();
         return false;
     }
     if (restarting) {
         _restarting = true;
-        say("saved - MeshDog is restarting...", now);
+        _notice.say("saved - MeshDog is restarting...", now);
     } else {
         _backend.load(*_live);
         memcpy(_staged, _live, sizeof(Staged));
-        say("saved", now);
+        _notice.say("saved", now);
     }
     rebuild();
     return true;
@@ -1293,7 +1286,7 @@ bool Settings::input(Key k, char c, uint32_t now)
         if (k == Key::Press) {
             _mode = Mode::Browse;
             _backend.action((int)_confirmField->hi);
-            say("sent", now);
+            _notice.say("sent", now);
         } else if (k == Key::Back || k == Key::Cancel) {
             _mode = Mode::Browse;
         }
@@ -1338,10 +1331,8 @@ void Settings::draw(lgfx::LGFXBase &g, uint32_t now)
         const Field &f = field(row);
         const int y = LIST_Y + r * ROW_H;
         const bool sel = row == lv.index;
-        if (sel) {
-            g.fillRect(0, y - 1, WIDTH, ROW_H, rgb(g, PANEL));
-            g.fillRect(0, y - 1, 3, ROW_H, rgb(g, ACCENT));
-        }
+        if (sel)
+            rowHighlight(g, y, ROW_H);
         char label[48];
         if (f.kind == FK::ChannelLink) {
             const meshtastic_Channel &c = _staged->channel[f.hi];
@@ -1369,12 +1360,7 @@ void Settings::draw(lgfx::LGFXBase &g, uint32_t now)
             color = DIM;
         text(g, clean, WIDTH - 12, y + 1, color, &fonts::Font2, lgfx::textdatum_t::top_right);
     }
-    if (_rowCount > ROWS) {
-        const int trackH = ROWS * ROW_H;
-        const int barH = trackH * ROWS / _rowCount;
-        const int barY = LIST_Y + (trackH - barH) * lv.top / (_rowCount - ROWS);
-        g.fillRect(WIDTH - 3, barY, 2, barH, rgb(g, ACCENT_DIM));
-    }
+    scrollBar(g, LIST_Y, ROW_H, ROWS, _rowCount, lv.top);
 
     // Footer: what the selected setting means, or how to get around
     const char *foot = "wheel: move   press: change   backspace: back";
@@ -1436,14 +1422,7 @@ void Settings::draw(lgfx::LGFXBase &g, uint32_t now)
         text(g, "press: yes   backspace: no", x + w / 2, y + 58, DIM, &fonts::Font2, lgfx::textdatum_t::top_center);
     }
 
-    if (_noticeUntil && (now - _noticeAt < 3000 || _restarting)) {
-        g.setFont(&fonts::Font2);
-        const int w = g.textWidth(_notice) + 24;
-        g.fillRoundRect(WIDTH / 2 - w / 2, 168, w, 20, 6, rgb(g, AMBER));
-        text(g, _notice, WIDTH / 2, 170, BG, &fonts::Font2, lgfx::textdatum_t::top_center);
-    } else {
-        _noticeUntil = false;
-    }
+    _notice.draw(g, now, 168, _restarting); // the restart notice stays until the device restarts
 }
 
 } // namespace pagerui
