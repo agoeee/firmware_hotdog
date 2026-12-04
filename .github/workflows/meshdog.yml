@@ -41,6 +41,18 @@ jobs:
       - name: Build firmware
         shell: bash
         run: pio run -e tlora-pager-meshdog 2>&1 | tee build.log
+      # Where the flash goes: the heaviest objects and libraries, as notes on the run
+      - name: Size report
+        shell: bash
+        run: |
+          map=.pio/build/tlora-pager-meshdog/output.map
+          [ -f "$map" ] || exit 0
+          python3 bin/analyze_map.py --map "$map" --top 45 > size.txt || exit 0
+          grep -E 'pagerui|graphics/|input/|modules/' size.txt | head -n 60 > mine.txt || true
+          for f in size.txt mine.txt; do
+            msg=$(cat "$f"); msg=${msg//'%'/'%25'}; msg=${msg//$'\r'/'%0D'}; msg=${msg//$'\n'/'%0A'}
+            echo "::notice title=Size ($f)::$msg"
+          done
       # Repeat the errors as an annotation so they show on the run summary page
       - name: Summarise build errors
         if: failure()

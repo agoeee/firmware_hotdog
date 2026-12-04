@@ -139,6 +139,14 @@ enum InfoId : int {
     INFO_STORAGE,
     INFO_MANAGED,
     INFO_SIGNAL,
+    INFO_DIAG_FPS,
+    INFO_DIAG_DRAW,
+    INFO_DIAG_BUS,
+    INFO_DIAG_DATA,
+    INFO_DIAG_RAM,
+    INFO_DIAG_PSRAM,
+    INFO_DIAG_STACK,
+    INFO_DIAG_SAVES,
 };
 
 class SettingsBackend

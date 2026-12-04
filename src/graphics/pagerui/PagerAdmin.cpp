@@ -10,6 +10,7 @@
 #include "PagerAdmin.h"
 #include "PagerChatBackend.h"
 #include "PagerTheme.h"
+#include "PagerUi.h"
 #include "PowerStatus.h"
 #include "SPILock.h"
 #include "SafeFile.h"
@@ -175,6 +176,32 @@ class FirmwareSettings : public pagerui::SettingsBackend
                 snprintf(buf, n, "%d of 4  SNR %.1f dB  RSSI %d dBm", bars, snr, rssi);
             break;
         }
+        case pagerui::INFO_DIAG_FPS:
+            snprintf(buf, n, "%u per second", (unsigned)pagerStats.fps);
+            break;
+        case pagerui::INFO_DIAG_DRAW:
+            snprintf(buf, n, "%.1f ms average, %.1f ms worst", pagerStats.drawAvgUs / 1000.0, pagerStats.drawMaxUs / 1000.0);
+            break;
+        case pagerui::INFO_DIAG_BUS:
+            snprintf(buf, n, "%u ms per second (%u%%)", (unsigned)pagerStats.busMsPerSec,
+                     (unsigned)(pagerStats.busMsPerSec / 10));
+            break;
+        case pagerui::INFO_DIAG_DATA:
+            snprintf(buf, n, "%u KB per second", (unsigned)(pagerStats.bytesPerSec / 1024));
+            break;
+        case pagerui::INFO_DIAG_RAM:
+            snprintf(buf, n, "%u KB (lowest %u KB)", (unsigned)(pagerStats.freeRam / 1024),
+                     (unsigned)(pagerStats.minFreeRam / 1024));
+            break;
+        case pagerui::INFO_DIAG_PSRAM:
+            snprintf(buf, n, "%u KB", (unsigned)(pagerStats.freePsram / 1024));
+            break;
+        case pagerui::INFO_DIAG_STACK:
+            snprintf(buf, n, "%u bytes at the lowest", (unsigned)pagerStats.stackLeft);
+            break;
+        case pagerui::INFO_DIAG_SAVES:
+            snprintf(buf, n, "%u chat history writes since start", (unsigned)pagerChatSaves());
+            break;
         case pagerui::INFO_MANAGED:
             snprintf(buf, n, "%s", config.security.is_managed ? "yes - settings locked here" : "no");
             break;

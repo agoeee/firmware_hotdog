@@ -274,6 +274,8 @@ void load()
     savedVersion = changedVersion = store->version();
 }
 
+uint32_t saves = 0;
+
 void save()
 {
     if (!saveBuffer)
@@ -283,6 +285,7 @@ void save()
         return;
     SafeFile f(HISTORY_FILE, true); // the old file stays until the new one is complete
     f.write(saveBuffer, n);
+    saves++;
     if (f.close())
         savedVersion = store->version();
     else
@@ -342,6 +345,11 @@ void pagerChatService(uint32_t nowMs)
     }
     if (savedVersion != changedVersion && nowMs - changedAt >= SAVE_AFTER_MS)
         save();
+}
+
+uint32_t pagerChatSaves()
+{
+    return saves;
 }
 
 void pagerChatFlush()

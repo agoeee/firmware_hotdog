@@ -5,4 +5,10 @@
 void setupPagerUi();
 // Draws the boot screen with a status line; safe to call repeatedly until setupPagerUi().
 void showPagerBootStatus(const char *status);
+
+// The UI's own measurements over the last second, for the Diagnostics page
+struct PagerStats {
+    uint32_t fps, drawAvgUs, drawMaxUs, busMsPerSec, bytesPerSec, freeRam, minFreeRam, freePsram, stackLeft;
+};
+extern PagerStats pagerStats;
 #endif

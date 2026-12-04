@@ -30,6 +30,8 @@
 #include <esp_heap_caps.h>
 #include <time.h>
 
+PagerStats pagerStats;
+
 namespace
 {
 
@@ -202,9 +204,16 @@ class PagerUiThread : public concurrency::OSThread
         }
         if (_dirty || _app.animating()) {
             _dirty = false;
+            const uint32_t t0 = micros();
             _app.drawFrame(_canvas);
+            const uint32_t drawUs = micros() - t0;
+            _win.frames++;
+            _win.drawUs += drawUs;
+            if (drawUs > _win.drawMaxUs)
+                _win.drawMaxUs = drawUs;
             present();
         }
+        sample(now);
         if (!_app.animating())
             return 100;
         if (_app.transitioning())
@@ -216,6 +225,35 @@ class PagerUiThread : public concurrency::OSThread
     }
 
   private:
+    struct Window { // one second of measurements
+        uint32_t frames = 0, drawUs = 0, drawMaxUs = 0, busUs = 0, bytes = 0;
+    };
+
+    // Publishes the last second's numbers, and logs them to the serial console once a minute
+    void sample(uint32_t now)
+    {
+        if (now - _winStart < 1000)
+            return;
+        const uint32_t span = now - _winStart;
+        pagerStats.fps = _win.frames * 1000 / span;
+        pagerStats.drawAvgUs = _win.frames ? _win.drawUs / _win.frames : 0;
+        pagerStats.drawMaxUs = _win.drawMaxUs;
+        pagerStats.busMsPerSec = _win.busUs / span;
+        pagerStats.bytesPerSec = (uint32_t)((uint64_t)_win.bytes * 1000 / span);
+        pagerStats.freeRam = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+        pagerStats.minFreeRam = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+        pagerStats.freePsram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+        pagerStats.stackLeft = uxTaskGetStackHighWaterMark(nullptr); // the loop task this thread runs on
+        _win = Window();
+        _winStart = now;
+        if (now - _loggedAt >= 60000) {
+            _loggedAt = now;
+            LOG_INFO("MeshDog: %u fps, draw %u/%u us, bus %u ms/s, %u B/s, RAM %u (min %u), PSRAM %u, stack %u, saves %u",
+                     pagerStats.fps, pagerStats.drawAvgUs, pagerStats.drawMaxUs, pagerStats.busMsPerSec, pagerStats.bytesPerSec,
+                     pagerStats.freeRam, pagerStats.minFreeRam, pagerStats.freePsram, pagerStats.stackLeft, pagerChatSaves());
+        }
+    }
+
     // Sends only what changed, in horizontal bands: the radio and SD card share this bus.
     void present()
     {
@@ -223,6 +261,12 @@ class PagerUiThread : public concurrency::OSThread
         if (!frame)
             return;
         concurrency::LockGuard guard(spiLock);
+        const uint32_t t0 = micros();
+        struct BusTimer { // counts how long this push holds the shared bus
+            Window &w;
+            uint32_t t0;
+            ~BusTimer() { w.busUs += micros() - t0; }
+        } busTimer{_win, t0};
         if (_panelAsleep) {
             _panel.wakeup();
             _panelAsleep = false;
@@ -232,6 +276,7 @@ class PagerUiThread : public concurrency::OSThread
             _canvas.pushSprite(0, 0);
             memcpy(_shown, frame, pagerui::WIDTH * pagerui::HEIGHT * sizeof(uint16_t));
             _fullFrame = false;
+            _win.bytes += pagerui::WIDTH * pagerui::HEIGHT * 2;
         } else if (_shown) {
             constexpr int BAND = 16;
             pagerui::Area area;
@@ -241,12 +286,14 @@ class PagerUiThread : public concurrency::OSThread
                 if (pagerui::changedArea(frame, _shown, pagerui::WIDTH, y, rows, area)) {
                     _panel.setClipRect(area.x, area.y, area.w, area.h);
                     _canvas.pushSprite(0, 0);
+                    _win.bytes += area.w * area.h * 2;
                 }
             }
             _panel.clearClipRect();
             _panel.endWrite();
         } else {
             _canvas.pushSprite(0, 0);
+            _win.bytes += pagerui::WIDTH * pagerui::HEIGHT * 2;
         }
         if (!_lit) {
             _panel.setBrightness(BRIGHTNESS_DEFAULT);
@@ -420,6 +467,8 @@ class PagerUiThread : public concurrency::OSThread
     bool _panelAsleep = false;
     bool _poweringOff = false;
     bool _fullFrame = true;
+    Window _win;
+    uint32_t _winStart = 0, _loggedAt = 0;
     int _theme = pagerui::themeId();
 };
 
