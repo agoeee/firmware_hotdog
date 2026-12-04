@@ -26,6 +26,16 @@ using pagerui::NodeInfo;
 class FirmwareNodes : public pagerui::NodesBackend
 {
   public:
+    // Keep each result as the module announces it: it clears its own copy after a few seconds
+    int onTraceEvent(const UIFrameEvent *)
+    {
+#if !MESHTASTIC_EXCLUDE_TRACEROUTE
+        if (_traced && traceRouteModule && traceRouteModule->getRunState() == TRACEROUTE_STATE_RESULT)
+            snprintf(_route, sizeof(_route), "%s", traceRouteModule->getResultText().c_str());
+#endif
+        return 0;
+    }
+
     int count() override { return (int)nodeDB->getNumMeshNodes(); }
 
     bool node(int index, NodeInfo &out, bool full) override
@@ -72,7 +82,13 @@ class FirmwareNodes : public pagerui::NodesBackend
 #if !MESHTASTIC_EXCLUDE_TRACEROUTE
             if (!traceRouteModule) {
                 snprintf(note, n, "traceroute is not available");
-            } else if (traceRouteModule->startTraceRoute(num)) {
+                return;
+            }
+            if (!_observing) { // results are announced through the module's UI events
+                _traceObserver.observe(traceRouteModule);
+                _observing = true;
+            }
+            if (traceRouteModule->startTraceRoute(num)) {
                 _traced = num;
                 _route[0] = 0;
                 snprintf(note, n, "tracing...");
@@ -90,6 +106,8 @@ class FirmwareNodes : public pagerui::NodesBackend
 #if !MESHTASTIC_EXCLUDE_GPS
             if (positionModule && positionModule->sendOurPosition(num, true, node->channel))
                 snprintf(note, n, "position requested");
+            else if (!localPosition.latitude_i && !localPosition.longitude_i)
+                snprintf(note, n, "needs a position of ours first (GPS fix or fixed position)");
             else
                 snprintf(note, n, "could not send the request");
 #else
@@ -208,6 +226,8 @@ class FirmwareNodes : public pagerui::NodesBackend
 
     uint32_t _traced = 0;
     char _route[240] = "";
+    bool _observing = false;
+    CallbackObserver<FirmwareNodes, const UIFrameEvent *> _traceObserver{this, &FirmwareNodes::onTraceEvent};
 };
 
 } // namespace

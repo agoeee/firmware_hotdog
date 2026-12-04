@@ -28,7 +28,7 @@ using pagerui::ChatMsg;
 using pagerui::Conversation;
 
 const char *const HISTORY_FILE = "/prefs/meshdog_chats.bin";
-constexpr uint32_t SAVE_AFTER_MS = 5000;             // let a burst of changes settle before writing flash
+constexpr uint32_t SAVE_AFTER_MS = 10000;            // let a burst of changes settle before writing flash
 constexpr uint32_t SIGNAL_STALE_MS = 15 * 60 * 1000; // nothing heard for this long: no bars
 
 pagerui::ChatStore *store;
@@ -73,10 +73,32 @@ void heard(float snr, int rssi)
     lastRssi = rssi;
 }
 
+// A receipt can arrive inside sendToMesh() (an immediate refusal), before the message is stored
+struct EarlyReceipt {
+    uint32_t id;
+    uint8_t status, reason;
+};
+EarlyReceipt early[4];
+int earlyNext = 0;
+
+void applyReceipt(ChatMsg &m, uint8_t status, uint8_t reason)
+{
+    if (m.status == pagerui::MSG_DELIVERED)
+        return; // already final
+    m.status = status;
+    m.reason = reason;
+    store->touch();
+}
+
 class MeshDogModule : public SinglePortModule
 {
   public:
-    MeshDogModule() : SinglePortModule("MeshDog", meshtastic_PortNum_TEXT_MESSAGE_APP) {}
+    MeshDogModule() : SinglePortModule("MeshDog", meshtastic_PortNum_TEXT_MESSAGE_APP)
+    {
+        // See packets passing between other nodes and on channels we cannot read, for the signal bars
+        isPromiscuous = true;
+        encryptedOk = true;
+    }
 
     meshtastic_MeshPacket *allocText() { return allocDataPacket(); }
 
@@ -92,23 +114,25 @@ class MeshDogModule : public SinglePortModule
 
     ProcessMessage handleReceived(const meshtastic_MeshPacket &mp) override
     {
-        ChatMsg *m = store ? store->find(mp.decoded.request_id, true) : nullptr;
-        if (!m)
+        if (!store)
             return ProcessMessage::CONTINUE;
         meshtastic_Routing r = meshtastic_Routing_init_default;
         if (!pb_decode_from_bytes(mp.decoded.payload.bytes, mp.decoded.payload.size, meshtastic_Routing_fields, &r))
             return ProcessMessage::CONTINUE;
-        if (m->status == pagerui::MSG_DELIVERED)
-            return ProcessMessage::CONTINUE; // already final
+        ChatMsg *m = store->find(mp.decoded.request_id, true);
+        uint8_t status, reason = 0;
         if (r.which_variant == meshtastic_Routing_error_reason_tag && r.error_reason != meshtastic_Routing_Error_NONE) {
-            m->status = pagerui::MSG_FAILED;
-            m->reason = (uint8_t)r.error_reason;
-        } else if ((m->flags & pagerui::MSG_DM) && mp.from == m->peer) {
-            m->status = pagerui::MSG_DELIVERED;
+            status = pagerui::MSG_FAILED;
+            reason = (uint8_t)r.error_reason;
+        } else if (m ? ((m->flags & pagerui::MSG_DM) && mp.from == m->peer) : mp.from != nodeDB->getNodeNum()) {
+            status = pagerui::MSG_DELIVERED;
         } else {
-            m->status = pagerui::MSG_RELAYED; // a broadcast heard, or a DM passed on by a relay
+            status = pagerui::MSG_RELAYED; // a broadcast heard, or a DM passed on by a relay
         }
-        store->touch();
+        if (m)
+            applyReceipt(*m, status, reason);
+        else // keep it for the message about to be stored
+            early[earlyNext++ & 3] = EarlyReceipt{mp.decoded.request_id, status, reason};
         return ProcessMessage::CONTINUE;
     }
 };
@@ -118,6 +142,14 @@ MeshDogModule *module;
 bool sendsAsPki(const meshtastic_NodeInfoLite *node)
 {
     return node && node->num != nodeDB->getNodeNum() && nodeInfoLiteHasUser(node) && node->public_key.size == 32;
+}
+
+EarlyReceipt *findEarly(uint32_t id)
+{
+    for (auto &e : early)
+        if (e.id && e.id == id)
+            return &e;
+    return nullptr;
 }
 
 class FirmwareChats : public pagerui::ChatBackend
@@ -199,8 +231,22 @@ class FirmwareChats : public pagerui::ChatBackend
         memcpy(p->decoded.payload.bytes, text, len);
         p->decoded.payload.size = len;
         const uint32_t id = p->id;
-        service->sendToMesh(p, RX_SRC_LOCAL, true); // true: the phone sees it too
+        const ErrorCode res = service->sendToMesh(p, RX_SRC_LOCAL, true); // true: the phone sees it too
+        if (res != ERRNO_OK && res != ERRNO_SHOULD_RELEASE && !findEarly(id)) {
+            snprintf(why, n, "could not send (error %d)", (int)res);
+            return 0;
+        }
         return id;
+    }
+
+    void stored(uint32_t id) override
+    {
+        EarlyReceipt *e = findEarly(id);
+        ChatMsg *m = store ? store->find(id, true) : nullptr;
+        if (e && m) {
+            applyReceipt(*m, e->status, e->reason);
+            e->id = 0;
+        }
     }
 
     const char *failure(uint8_t reason) override
@@ -235,7 +281,7 @@ void save()
     const size_t n = store->serialize(saveBuffer, store->serializedMax());
     if (!n)
         return;
-    SafeFile f(HISTORY_FILE);
+    SafeFile f(HISTORY_FILE, true); // the old file stays until the new one is complete
     f.write(saveBuffer, n);
     if (f.close())
         savedVersion = store->version();

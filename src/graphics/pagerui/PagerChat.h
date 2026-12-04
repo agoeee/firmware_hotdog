@@ -82,6 +82,8 @@ class ChatBackend
     virtual bool nodeName(uint32_t num, char *shortName, size_t sn, char *longName, size_t ln) = 0;
     // Sends text and returns the packet id, or 0 with why set.
     virtual uint32_t send(const Conversation &c, const char *text, char *why, size_t n) = 0;
+    // The message with this id is now in the store: apply any receipt that arrived while sending.
+    virtual void stored(uint32_t id) {}
     virtual const char *failure(uint8_t reason) = 0; // a routing error in a few words
 };
 

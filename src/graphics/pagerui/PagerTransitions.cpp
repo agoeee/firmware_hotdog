@@ -47,11 +47,6 @@ float easeInOut(float t)
 {
     return t < 0.5f ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
 }
-float easeOutBack(float t, float s)
-{
-    const float u = t - 1;
-    return 1 + (s + 1) * u * u * u + s * u * u;
-}
 
 // The sprite keeps RGB565 with its bytes swapped.
 uint16_t raw(uint32_t hex)
@@ -68,17 +63,6 @@ struct Palette {
     {
     }
 };
-
-void noiseRow(uint16_t *row, uint32_t seed, const Palette &c)
-{
-    const uint16_t shades[4] = {c.bg, c.accentDim, c.dim, c.accent};
-    for (int x = 0; x < W; x += 2) {
-        const uint32_t h = hash32(seed + x * 2654435761U);
-        const uint16_t v = shades[(h >> 7) & 3 & ((h >> 3) & 1 ? 3 : 1)];
-        row[x] = v;
-        row[x + 1] = v;
-    }
-}
 
 void fillRow(uint16_t *row, uint16_t v, int x0 = 0, int n = W)
 {
@@ -100,59 +84,51 @@ void copyRowWrap(uint16_t *dst, const uint16_t *src, int off)
     memcpy(dst, src + W - off, off * 2);
 }
 
-void channel(uint16_t *out, const uint16_t *A, const uint16_t *B, float p, uint32_t ms, uint32_t frame, bool rewind,
-             const Palette &c)
+float easeInOutCubic(float t)
 {
-    const float t = ms / 1000.0f;
-    const uint16_t *src;
-    float amp, stat, roll;
-    if (p < 0.34f) { // the old picture loses hold
-        const float u = seg(p, 0, 0.34f);
-        src = A;
-        amp = 38 * easeIn(u);
-        stat = 0.45f * seg(p, 0.1f, 0.34f);
-        roll = rewind ? -0.55f * H * easeIn(u) : 0;
-    } else if (p < 0.48f) { // nothing but static
-        src = nullptr;
-        amp = stat = roll = 0;
-    } else { // the new one rolls in and locks
-        const float u = seg(p, 0.48f, 1), e = 1 - easeOutCubic(u);
-        src = B;
-        amp = 38 * e;
-        stat = 0.45f * (1 - seg(p, 0.48f, 0.78f));
-        roll = rewind ? 0.55f * H * (1 - easeOutBack(u, 1.4f)) : 0;
-    }
-    const int iroll = (int)roll;
-    for (int y = 0; y < H; y++) {
-        uint16_t *row = out + y * W;
-        const uint32_t rs = hash32(y * 131 + frame * 7919);
-        if (!src || (rs & 0xFFFF) < stat * 65535) {
-            noiseRow(row, rs, c);
-            continue;
+    return t < 0.5f ? 4 * t * t * t : 1 - (-2 * t + 2) * (-2 * t + 2) * (-2 * t + 2) / 2;
+}
+
+// Copies the part of row src that lands in [x0, x1) when src is drawn shifted right by off.
+void copyShifted(uint16_t *dst, const uint16_t *src, int off, int x0, int x1)
+{
+    int a = x0 > off ? x0 : off, b = x1 < off + W ? x1 : off + W;
+    if (a < 0)
+        a = 0;
+    if (b > W)
+        b = W;
+    if (b > a)
+        memcpy(dst + a, src + (a - off), (size_t)(b - a) * 2);
+}
+
+// A push: the new screen slides over the old one, which drifts the same way at a third of the
+// speed. Going back, the current screen slides off and uncovers the one below.
+void slide(lgfx::LGFX_Sprite &g, uint16_t *out, const uint16_t *A, const uint16_t *B, float p, bool back)
+{
+    const float e = easeInOutCubic(p);
+    int edge; // where the sliding screen begins
+    if (!back) {
+        edge = (int)lroundf(W * (1 - e));
+        const int under = (int)lroundf(-W * 0.3f * e);
+        for (int y = 0; y < H; y++) {
+            copyShifted(out + y * W, A + y * W, under, 0, edge);
+            copyShifted(out + y * W, B + y * W, edge, edge, W);
         }
-        int sy = (y + iroll) % H;
-        if (sy < 0)
-            sy += H;
-        const float wob =
-            rewind ? 0.22f * sinf(y * 0.21f + t * 60) : 0.6f * sinf(y * 0.045f + t * 20) + 0.4f * sinf(y * 0.13f - t * 31);
-        const int off = (int)(amp * wob) + (int)(((int)((rs >> 16) % 9) - 4) * amp / 20);
-        copyRowWrap(row, src + sy * W, off);
-    }
-    if (rewind && src) // tracking bands racing up the picture
-        for (int b = 0; b < 3; b++) {
-            const int by = H - (int)fmodf(t * 1100 + b * 97, H + 30);
-            for (int y = by; y < by + 5 + b * 3; y++)
-                if (y >= 0 && y < H)
-                    noiseRow(out + y * W, hash32(y * 17 + frame * 31 + b), c);
-            if (by - 1 >= 0 && by - 1 < H)
-                fillRow(out + (by - 1) * W, c.white);
+    } else {
+        edge = (int)lroundf(W * e);
+        const int under = (int)lroundf(-W * 0.3f * (1 - e));
+        for (int y = 0; y < H; y++) {
+            copyShifted(out + y * W, B + y * W, under, 0, edge);
+            copyShifted(out + y * W, A + y * W, edge, edge, W);
         }
-    if (!src) { // a bright bar rolls through the static
-        const int by = (int)fmodf(t * 1700, H);
-        fillRow(out + by * W, c.white);
-        fillRow(out + ((by + 1) % H) * W, c.accent);
-        fillRow(out + ((by + 2) % H) * W, c.accentDim);
     }
+    // A soft shadow on the screen underneath, and a hairline on the sliding edge
+    static const uint32_t shade[] = {0x020403, 0x030605, 0x040806};
+    for (int i = 0; i < 3; i++)
+        if (edge - 1 - i >= 0 && edge - 1 - i < W)
+            g.drawFastVLine(edge - 1 - i, 0, H, rgb(g, shade[i]));
+    if (edge > 0 && edge < W)
+        g.drawFastVLine(edge, 0, H, rgb(g, ACCENT_DIM));
 }
 
 // The torn edge behind the running hot dog: a mustard zigzag.
@@ -171,8 +147,7 @@ void hotdogRun(lgfx::LGFX_Sprite &g, uint16_t *out, const uint16_t *A, const uin
         const float u = easeIn(seg(p, 0, dash));
         const int x = (int)(MASCOT_X + (W - MASCOT_X + 60) * u);
         for (int i = 0; i < 4 && u > 0.1f; i++)
-            g.drawFastHLine(x - 40 - i * 14 - (int)(hashf(frame + i) * 10), MASCOT_GROUND - 70 + i * 16, 20 + i * 6,
-                            rgb(g, ACCENT_DIM));
+            g.drawFastHLine(x - 40 - i * 14, MASCOT_GROUND - 70 + i * 16, 20 + i * 6, rgb(g, ACCENT_DIM));
         drawHotdog(g, x, MASCOT_GROUND, ms * 3, false);
         return;
     }
@@ -194,13 +169,13 @@ void hotdogRun(lgfx::LGFX_Sprite &g, uint16_t *out, const uint16_t *A, const uin
     }
     if (edge < W) // speed lines
         for (int i = 0; i < 7; i++) {
-            const int sy = 24 + i * 27 + (int)(hashf(i + frame / 2) * 8);
+            const int sy = 30 + i * 26;
             const int len = 24 + (int)(hashf(i * 13) * 60);
             g.drawFastHLine(edge - len - 16, sy, len, rgb(g, ACCENT_DIM));
         }
     if (u > 0.05f && u < 0.8f) // puffs off its heels
         for (int i = 0; i < 5; i++) {
-            const float age = hashf(frame * 5 + i);
+            const float age = fmodf(i * 0.2f + ms / 450.0f, 1.0f); // a steady trail of puffs
             g.fillCircle(x - 18 - (int)(age * 50), ground - 2 - (int)(age * 14), 2 + (int)(age * 3), rgb(g, DIM));
         }
     if (x > -50 && x < W + 50)
@@ -215,7 +190,7 @@ void groundPound(lgfx::LGFX_Sprite &g, uint16_t *out, const uint16_t *A, const u
     const float r = p < hit ? 0 : 340 * easeOutCubic(seg(p, hit, 0.86f)); // the shockwave
     int shx = 0, shy = 0;
     if (p >= hit) { // a hard shake on landing that dies away
-        const float sk = 8 * (1 - seg(p, hit, hit + 0.3f));
+        const float sk = 3 * (1 - seg(p, hit, hit + 0.2f));
         shx = (int)(sk * (hashf(frame * 3) - 0.5f) * 2);
         shy = (int)(sk * (hashf(frame * 5 + 1) - 0.5f) * 2);
     }
@@ -263,13 +238,12 @@ uint32_t transitionMs(Trans t)
 {
     switch (t) {
     case Trans::Forward:
-        return 380;
     case Trans::Back:
-        return 400;
+        return 300;
     case Trans::Unlock:
-        return 720;
+        return 700;
     case Trans::Lock:
-        return 760;
+        return 650;
     default:
         return 0;
     }
@@ -284,10 +258,10 @@ void composeTransition(Trans t, lgfx::LGFX_Sprite &g, const uint16_t *from, cons
     static const Palette c;
     switch (t) {
     case Trans::Forward:
-        channel(out, from, to, p, elapsed, frame, false, c);
+        slide(g, out, from, to, p, false);
         break;
     case Trans::Back:
-        channel(out, from, to, p, elapsed, frame, true, c);
+        slide(g, out, from, to, p, true);
         break;
     case Trans::Unlock:
         hotdogRun(g, out, from, to, p, elapsed, frame, c);

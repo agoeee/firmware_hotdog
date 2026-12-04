@@ -220,7 +220,8 @@ class PagerUiThread : public concurrency::OSThread
             _panel.wakeup();
             _panelAsleep = false;
         }
-        if (_shown && _fullFrame) {
+        if (_shown && (_fullFrame || _app.transitioning())) {
+            // Whole frames change during an animation: one transfer beats many small ones
             _canvas.pushSprite(0, 0);
             memcpy(_shown, frame, pagerui::WIDTH * pagerui::HEIGHT * sizeof(uint16_t));
             _fullFrame = false;

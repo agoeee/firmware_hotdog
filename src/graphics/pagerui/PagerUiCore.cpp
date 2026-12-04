@@ -269,19 +269,23 @@ void App::drawFrame(lgfx::LGFX_Sprite &g)
         _trans = _pending;
         _transStart = _now;
         _transFrame = 0;
+        // The new screen, drawn once: each frame of the animation only blends the two pictures
+        _hideMascot = _trans == Trans::Lock; // it lands where the lock screen's hot dog stands
+        draw(g);
+        _hideMascot = false;
+        memcpy(_to, buf, bytes);
     }
     _pending = Trans::None;
-    const uint32_t elapsed = _now - _transStart;
-    const uint32_t total = transitionMs(_trans);
-    if (_trans != Trans::None && (!can || elapsed >= total))
-        _trans = Trans::None;            // finished: this frame is the plain screen
-    _hideMascot = _trans == Trans::Lock; // it lands where the lock screen's hot dog stands
+    if (_trans != Trans::None) {
+        const uint32_t elapsed = _now - _transStart;
+        const uint32_t total = transitionMs(_trans);
+        if (can && elapsed < total) {
+            composeTransition(_trans, g, _from, _to, (float)elapsed / total, elapsed, _transFrame++);
+            return;
+        }
+        _trans = Trans::None; // finished: from here on the plain screen
+    }
     draw(g);
-    _hideMascot = false;
-    if (_trans == Trans::None)
-        return;
-    memcpy(_to, buf, bytes);
-    composeTransition(_trans, g, _from, _to, (float)elapsed / total, elapsed, _transFrame++);
 }
 
 void App::draw(lgfx::LGFXBase &g)

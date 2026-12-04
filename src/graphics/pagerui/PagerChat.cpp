@@ -316,6 +316,7 @@ void Chats::sendDraft(uint32_t now)
     m.len = (uint8_t)strlen(_draft);
     memcpy(m.text, _draft, m.len + 1);
     _store.add(m);
+    _backend.stored(id);
     _draft[0] = 0;
     _scroll = 0;
 }
