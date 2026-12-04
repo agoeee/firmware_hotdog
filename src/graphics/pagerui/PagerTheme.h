@@ -1,4 +1,4 @@
-// Themes: the palette, mascot, its lines and the edge it drags on unlock.
+// Themes: the palette, the mascot and its lines.
 #pragma once
 #include <LovyanGFX.hpp>
 #include <stdint.h>
@@ -11,8 +11,6 @@ using MascotFn = void (*)(lgfx::LGFXBase &g, int x, int ground, uint32_t ms, boo
 struct Theme {
     const char *name;
     uint32_t bg, panel, line, accent, accentDim, text, dim, amber, red;
-    uint32_t edge; // colour of the tear dragged across on unlock
-    bool wavyEdge; // a smooth wave rather than a zigzag
     MascotFn mascot;
     const char *const *quips;
     int quipCount;

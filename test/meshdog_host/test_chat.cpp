@@ -96,13 +96,11 @@ int main()
 {
     c.setColorDepth(16);
     assert(c.createSprite(480, 222));
-    static uint16_t from[480 * 222], to[480 * 222];
     ChatStore store;
     Fake fake;
     Chats chats(store, fake);
     App a;
     a.chats = &chats;
-    a.setFrameBuffers(from, to);
     strcpy(a.model.name, "Base Camp");
     strcpy(a.model.clock, "9:41");
     a.model.battery = 64;
@@ -134,7 +132,15 @@ int main()
     assert(chats.picking() && chats.contactsShown() == 5);
     a.input(Key::Back);
     assert(!chats.picking() && !chats.inChat());
-    a.input(Key::Next); // back to the newest conversation
+    // the last conversation stays selectable once drawn (row 0 is "new message")
+    a.input(Key::Next);
+    a.input(Key::Next);
+    a.input(Key::Next);
+    a.tick(5600);
+    a.drawFrame(c);
+    assert(chats.selected() == chats.conversations());
+    a.input(Key::Prev);
+    a.input(Key::Prev); // back to the newest conversation
     // newest first: the DM
     a.input(Key::Press);
     assert(chats.inChat());

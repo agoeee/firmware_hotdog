@@ -23,11 +23,9 @@ int main()
 {
     c.setColorDepth(16);
     assert(c.createSprite(480, 222));
-    static uint16_t from[480 * 222], to[480 * 222];
     setTheme(THEME_MAMBA);
     assert(themeId() == THEME_MAMBA && ACCENT == 0xf5c542);
     App a;
-    a.setFrameBuffers(from, to);
     strcpy(a.model.name, "Base Camp");
     strcpy(a.model.shortName, "BASE");
     strcpy(a.model.channel, "LongFast");
@@ -52,13 +50,6 @@ int main()
     drawSplash(c, "tuning the radio...", "v2.8.4");
     save("th_splash.ppm");
     a.input(Key::Press);
-    for (int i = 0; i < 8; i++) {
-        a.tick(t += 90);
-        a.drawFrame(c);
-        char n[32];
-        snprintf(n, sizeof(n), "th_unlock_%d.ppm", i);
-        save(n);
-    }
     for (int i = 0; i < 10; i++) {
         a.tick(t += 100);
         a.drawFrame(c);

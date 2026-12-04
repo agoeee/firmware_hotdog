@@ -20,10 +20,10 @@ const char *const MAMBA_QUIPS[] = {"sssignal looking smooth", "stay low, stay co
 
 const Theme THEMES[THEME_COUNT] = {
     // A grill at night: charcoal brown, bun-cream text, mustard, relish green and ketchup red
-    {"Hot dog", 0x0e0906, 0x1b120b, 0x3a2617, 0xffc53d, 0x86621c, 0xf6e6cc, 0xa58a6c, 0x9fe15a, 0xff4f3c, 0xffd628, false,
+    {"Hot dog", 0x0e0906, 0x1b120b, 0x3a2617, 0xffc53d, 0x86621c, 0xf6e6cc, 0xa58a6c, 0x9fe15a, 0xff4f3c,
      drawHotdog, HOTDOG_QUIPS, 5, "hot off the mesh!", "i'm running cold..."},
     // Night-club black and purple with gold, for a snake in shades
-    {"Black mamba", 0x07050b, 0x120d1a, 0x241a31, 0xf5c542, 0x7d6322, 0xe2d8ec, 0x86779a, 0xff6fb5, 0xff5a5a, 0xf5c542, true,
+    {"Black mamba", 0x07050b, 0x120d1a, 0x241a31, 0xf5c542, 0x7d6322, 0xe2d8ec, 0x86779a, 0xff6fb5, 0xff5a5a,
      drawMamba, MAMBA_QUIPS, 5, "ssssomething new!", "feeling cold-blooded..."},
 };
 int current = THEME_HOTDOG;

@@ -81,7 +81,6 @@ int main()
     bg.setColorDepth(16);
     assert(bg.createSprite(480, 222));
     static uint8_t buf[96 * 1024];
-    static uint16_t from[480 * 222], to[480 * 222];
     Fake nodes;
     Tiles tiles;
     MapView map(nodes, &tiles, &bg, buf, sizeof(buf));
@@ -89,7 +88,6 @@ int main()
     App a;
     a.map = &map;
     a.nodes = &list;
-    a.setFrameBuffers(from, to);
     strcpy(a.model.name, "Base Camp");
     strcpy(a.model.clock, "9:41");
     a.model.signal = 2;

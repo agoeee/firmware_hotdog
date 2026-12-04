@@ -97,23 +97,16 @@ Conversation ChatStore::conversationOf(const ChatMsg &m)
     return c;
 }
 
-int ChatStore::unread(const Conversation &c) const
-{
-    int n = 0;
-    for (int i = 0; i < _count; i++) {
-        const ChatMsg &m = at(i);
-        if (!(m.flags & (MSG_READ | MSG_MINE)) && belongs(m, c))
-            n++;
-    }
-    return n;
-}
-
 int ChatStore::unreadTotal() const
 {
+    if (_unreadAt == _version) // counted already since the last change
+        return _unread;
     int n = 0;
     for (int i = 0; i < _count; i++)
         if (!(at(i).flags & (MSG_READ | MSG_MINE)))
             n++;
+    _unread = n;
+    _unreadAt = _version;
     return n;
 }
 
@@ -354,15 +347,18 @@ void Chats::title(const Conversation &c, char *buf, size_t n)
     }
 }
 
-// Every enabled channel, then each node with messages; the most recent first.
+// Every enabled channel, then each node with messages; the most recent first. One pass over the
+// history (it lives in PSRAM, so each pass costs) also counts unread messages per conversation.
 void Chats::listConversations()
 {
     _convCount = 0;
+    _unreadTotal = 0;
     char name[16];
     for (int ch = 0; ch < 8 && _convCount < MAX_CONV; ch++)
         if (_backend.channelName(ch, name, sizeof(name))) {
             _conv[_convCount] = Conversation{false, 0, (uint8_t)ch};
             _convLast[_convCount] = 0;
+            _convUnread[_convCount] = 0;
             _convCount++;
         }
     for (int i = 0; i < _store.count(); i++) {
@@ -374,24 +370,32 @@ void Chats::listConversations()
         if (k == _convCount) {
             if (_convCount >= MAX_CONV || (!c.dm && !_backend.channelName(c.channel, name, sizeof(name))))
                 continue; // no room, or a channel since disabled
+            _convUnread[_convCount] = 0;
             _conv[_convCount++] = c;
         }
         _convLast[k] = (uint32_t)(i + 1); // position in the store stands in for time, which may be unknown
+        if (!(m.flags & (MSG_READ | MSG_MINE))) {
+            _convUnread[k]++;
+            _unreadTotal++;
+        }
     }
     for (int i = 1; i < _convCount; i++) {
         const Conversation c = _conv[i];
         const uint32_t l = _convLast[i];
+        const uint16_t u = _convUnread[i];
         int j = i - 1;
         while (j >= 0 && _convLast[j] < l) {
             _conv[j + 1] = _conv[j];
             _convLast[j + 1] = _convLast[j];
+            _convUnread[j + 1] = _convUnread[j];
             j--;
         }
         _conv[j + 1] = c;
         _convLast[j + 1] = l;
+        _convUnread[j + 1] = u;
     }
-    if (_index >= _convCount)
-        _index = _convCount ? _convCount - 1 : 0;
+    if (_index > _convCount) // row 0 is "new message", so the last conversation is row _convCount
+        _index = _convCount;
 }
 
 void Chats::sendDraft(uint32_t now)
@@ -556,7 +560,7 @@ void Chats::drawList(lgfx::LGFXBase &g)
     }
     listConversations();
     text(g, "MESSAGES", 8, 22, ACCENT);
-    const int total = _store.unreadTotal();
+    const int total = _unreadTotal;
     if (total) {
         char b[24];
         snprintf(b, sizeof(b), "%d unread", total);
@@ -591,7 +595,7 @@ void Chats::drawList(lgfx::LGFXBase &g)
         char tc[44];
         ascii(c.dm ? t : t + 1, tc, sizeof(tc)); // the badge already says it is a channel
         fit(g, tc, 120);
-        const int unread = _store.unread(c);
+        const int unread = _convUnread[i - 1];
         text(g, tc, 54, y + 1, unread || sel ? TEXT : DIM);
         // the newest message, after the name (listConversations noted where it is)
         const ChatMsg *last = _convLast[i - 1] ? &_store.at((int)_convLast[i - 1] - 1) : nullptr;

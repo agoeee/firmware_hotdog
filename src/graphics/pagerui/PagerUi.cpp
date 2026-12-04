@@ -224,11 +224,6 @@ class PagerUiThread : public concurrency::OSThread
     {
         // Copy of what the panel shows. The first frame is sent whole (the boot screen may be up), then only changes.
         _shown = (uint16_t *)heap_caps_calloc(pagerui::WIDTH * pagerui::HEIGHT, sizeof(uint16_t), MALLOC_CAP_SPIRAM);
-        // The old and new pictures for screen-change animations; without them changes are instant
-        uint16_t *from = (uint16_t *)heap_caps_malloc(pagerui::WIDTH * pagerui::HEIGHT * 2, MALLOC_CAP_SPIRAM);
-        uint16_t *to = (uint16_t *)heap_caps_malloc(pagerui::WIDTH * pagerui::HEIGHT * 2, MALLOC_CAP_SPIRAM);
-        if (from && to)
-            _app.setFrameBuffers(from, to);
         _lastActivity = millis();
         _app.settings = inPsram<pagerui::Settings>(pagerSettingsBackend());
         _app.nodes = inPsram<pagerui::Nodes>(pagerNodesBackend());
@@ -294,8 +289,6 @@ class PagerUiThread : public concurrency::OSThread
         sample(now);
         if (!_app.animating())
             return 100;
-        if (_app.transitioning())
-            return 10;                              // as fast as the panel takes frames
         if (_app.screen() == pagerui::Screen::Lock) // lively for a while, then a calmer pace to save power
             return Throttle::isWithinTimespanMs(_lastActivity, 20000) ? 80 : 200;
         // Home slides its cards; elsewhere only a cursor blinks or a notice times out
@@ -392,7 +385,7 @@ class PagerUiThread : public concurrency::OSThread
         const uint16_t *frame = (const uint16_t *)_canvas.getBuffer();
         if (!frame)
             return;
-        const bool whole = _shown && (_fullFrame || _app.transitioning());
+        const bool whole = _shown && _fullFrame;
         if (whole) // copy before taking the bus, so the radio waits only for the transfer itself
             memcpy(_shown, frame, pagerui::WIDTH * pagerui::HEIGHT * sizeof(uint16_t));
         concurrency::LockGuard guard(spiLock);
@@ -408,7 +401,7 @@ class PagerUiThread : public concurrency::OSThread
             _panelAsleep = false;
         }
         if (whole) {
-            // Whole frames change during an animation: one transfer beats many small ones
+            // After a wake the panel's picture is not to be trusted: send it all
             _canvas.pushSprite(0, 0);
             _fullFrame = false;
             _win.bytes += pagerui::WIDTH * pagerui::HEIGHT * 2;

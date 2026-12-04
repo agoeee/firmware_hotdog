@@ -102,12 +102,10 @@ int main()
 {
     c.setColorDepth(16);
     assert(c.createSprite(480, 222));
-    static uint16_t from[480 * 222], to[480 * 222];
     Fake fake;
     Nodes nodes(fake);
     App a;
     a.nodes = &nodes;
-    a.setFrameBuffers(from, to);
     strcpy(a.model.name, "Base Camp");
     strcpy(a.model.clock, "9:41");
     a.input(Key::Press);

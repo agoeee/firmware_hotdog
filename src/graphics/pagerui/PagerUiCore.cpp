@@ -71,7 +71,6 @@ void App::lock()
 {
     _screen = Screen::Lock;
     _slide = 0;
-    _pending = _trans = Trans::None;
 }
 
 int signalBars(float margin, int rssi)
@@ -82,21 +81,8 @@ int signalBars(float margin, int rssi)
     return bars;
 }
 
-void App::goLock()
-{
-    lock();
-    begin(Trans::Lock);
-}
-
-void App::goHome(Trans t)
-{
-    begin(t);
-    _screen = Screen::Home;
-}
-
 void App::open(Screen s)
 {
-    begin(Trans::Forward);
     _screen = s;
     if (s == Screen::Messages && chats)
         chats->open();
@@ -113,19 +99,13 @@ void App::open(Screen s)
 void App::input(Key k, char c)
 {
     if (_screen == Screen::Settings && settings && k != Key::Button) {
-        const int depth = settings->depth();
         if (!settings->input(k, c, _now))
-            goHome(Trans::Back);
-        else if (settings->depth() != depth)
-            begin(settings->depth() > depth ? Trans::Forward : Trans::Back);
+            goHome();
         return;
     }
     if (_screen == Screen::Nodes && nodes && k != Key::Button) {
-        const int depth = nodes->depth();
         if (!nodes->input(k, c, _now))
-            goHome(Trans::Back);
-        else if (nodes->depth() != depth)
-            begin(nodes->depth() > depth ? Trans::Forward : Trans::Back);
+            goHome();
         if (const uint32_t peer = nodes->takeChatRequest()) {
             if (chats) {
                 open(Screen::Messages);
@@ -136,7 +116,7 @@ void App::input(Key k, char c)
     }
     if (_screen == Screen::Map && map && k != Key::Button) {
         if (!map->input(k, c, _now))
-            goHome(Trans::Back);
+            goHome();
         if (const uint32_t num = map->takeNodeRequest()) {
             if (nodes) {
                 open(Screen::Nodes);
@@ -146,11 +126,8 @@ void App::input(Key k, char c)
         return;
     }
     if (_screen == Screen::Messages && chats && k != Key::Button) {
-        const int depth = chats->depth();
         if (!chats->input(k, c, _now))
-            goHome(Trans::Back);
-        else if (chats->depth() != depth)
-            begin(chats->depth() > depth ? Trans::Forward : Trans::Back);
+            goHome();
         return;
     }
     if (k == Key::DeleteWord)
@@ -159,15 +136,15 @@ void App::input(Key k, char c)
         k = Key::Back;
     if (k == Key::Button) {
         if (_screen == Screen::Lock)
-            goHome(Trans::Unlock);
+            goHome();
         else
-            goLock();
+            lock();
         return;
     }
     if (_screen == Screen::Lock) {
         // Only a wheel press unlocks (Enter is the same event): keys get pressed in pockets.
         if (k == Key::Press)
-            goHome(Trans::Unlock);
+            goHome();
         else {
             _hint = true;
             _hintStart = _now;
@@ -182,7 +159,7 @@ void App::input(Key k, char c)
         } else if (k == Key::Press) {
             open(TARGETS[_index]);
         } else if (k == Key::Back) {
-            goLock();
+            lock();
         } else if (k == Key::Char) {
             if (c == 'm')
                 open(Screen::Messages);
@@ -193,12 +170,12 @@ void App::input(Key k, char c)
             else if (c == 's')
                 open(Screen::Settings);
             else if (c == 'l')
-                goLock();
+                lock();
         }
         return;
     }
     if (k == Key::Back)
-        goHome(Trans::Back);
+        goHome();
 }
 
 void App::tick(uint32_t nowMs)
@@ -216,7 +193,7 @@ void App::tick(uint32_t nowMs)
 
 bool App::animating() const
 {
-    return _screen == Screen::Lock || _slide != 0 || _trans != Trans::None || _pending != Trans::None || _toast.on ||
+    return _screen == Screen::Lock || _slide != 0 || _toast.on ||
            (_screen == Screen::Settings && settings && settings->animating(_now)) ||
            (_screen == Screen::Nodes && nodes && nodes->animating(_now)) ||
            (_screen == Screen::Messages && chats && chats->animating(_now)) ||
@@ -225,40 +202,6 @@ bool App::animating() const
 
 void App::drawFrame(lgfx::LGFX_Sprite &g)
 {
-    uint16_t *buf = (uint16_t *)g.getBuffer();
-    const size_t bytes = (size_t)WIDTH * HEIGHT * sizeof(uint16_t);
-    const bool can = buf && _from && _to && g.width() == WIDTH && g.height() == HEIGHT;
-    if (_pending != Trans::None && can) {
-        if (_pending == Trans::Unlock) {
-            // Start from the lock screen without its hot dog: the animation runs it off and back
-            const Screen s = _screen;
-            _screen = Screen::Lock;
-            _hideMascot = true;
-            draw(g);
-            _screen = s;
-            _hideMascot = false;
-        }
-        memcpy(_from, buf, bytes); // what is on screen now is where the change starts
-        _trans = _pending;
-        _transStart = _now;
-        _transFrame = 0;
-        // The new screen, drawn once: each frame of the animation only blends the two pictures
-        _hideMascot = _trans == Trans::Lock; // it lands where the lock screen's hot dog stands
-        draw(g);
-        _hideMascot = false;
-        memcpy(_to, buf, bytes);
-    }
-    _pending = Trans::None;
-    if (_trans != Trans::None) {
-        const uint32_t elapsed = _now - _transStart;
-        const uint32_t total = transitionMs(_trans);
-        if (can && elapsed < total) {
-            composeTransition(_trans, g, _from, _to, (float)elapsed / total, elapsed, _transFrame++);
-            _toast.draw(g, _now, 196);
-            return;
-        }
-        _trans = Trans::None; // finished: from here on the plain screen
-    }
     draw(g);
     _toast.draw(g, _now, 196);
 }
@@ -340,8 +283,7 @@ void App::drawLock(lgfx::LGFXBase &g)
     }
 
     const bool excited = model.unread > 0;
-    if (!_hideMascot) // the screen-change animation is drawing it instead
-        drawMascot(g, MASCOT_X, MASCOT_GROUND, _now, excited);
+    drawMascot(g, MASCOT_X, MASCOT_GROUND, _now, excited);
 
     const char *say = nullptr;
     const Theme &th = theme();
@@ -351,7 +293,7 @@ void App::drawLock(lgfx::LGFXBase &g)
         say = th.cold;
     else if ((_now / 4000) % 3 == 0)
         say = th.quips[(_now / 12000) % th.quipCount];
-    if (say && !_hideMascot) {
+    if (say) {
         g.setFont(&fonts::Font2);
         const int w = g.textWidth(say) + 16;
         g.fillRoundRect(296, 74, w, 24, 8, rgb(g, TEXT));

@@ -8,7 +8,7 @@ static void shot(App &a, const char *n, uint32_t t, bool frame = false)
 {
     a.tick(t);
     if (frame)
-        a.drawFrame(c); // what the device draws: transitions and messages on top
+        a.drawFrame(c); // what the device draws: the screen and any message over it
     else
         a.draw(c);
     FILE *f = fopen(n, "wb");

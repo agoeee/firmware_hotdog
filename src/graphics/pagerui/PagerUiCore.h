@@ -1,6 +1,5 @@
 // Screens and navigation for the T-LoRa Pager UI. No Meshtastic or Arduino dependencies, so it also builds on a PC.
 #pragma once
-#include "PagerTransitions.h"
 #include "PagerUiDraw.h"
 #include <LovyanGFX.hpp>
 #include <stdint.h>
@@ -67,28 +66,18 @@ class App
     void input(Key k, char c = 0);
     void tick(uint32_t nowMs);
     void draw(lgfx::LGFXBase &g);
-    // Draws the current screen, animating the change from the last frame when the screen changed.
-    // from and to are spare frame buffers of the sprite's size; without them changes are instant.
-    void drawFrame(lgfx::LGFX_Sprite &g);
-    void setFrameBuffers(uint16_t *from, uint16_t *to)
-    {
-        _from = from;
-        _to = to;
-    }
-    void lock(); // straight to the lock screen, no animation (the screen is going dark)
+    void drawFrame(lgfx::LGFX_Sprite &g); // the current screen with any message over it
+    void lock();                          // straight to the lock screen
 
     Screen screen() const { return _screen; }
     int selected() const { return _index; }
     bool animating() const;
     // A short message over whatever screen is showing, e.g. what a button shortcut did
     void say(const char *msg, uint32_t now) { _toast.say(msg, now); }
-    bool transitioning() const { return _trans != Trans::None || _pending != Trans::None; }
 
   private:
     void open(Screen s);
-    void goLock();
-    void goHome(Trans t);
-    void begin(Trans t) { _pending = _from && _to ? t : Trans::None; }
+    void goHome() { _screen = Screen::Home; }
     void drawStatus(lgfx::LGFXBase &g, bool withClock);
     void drawLock(lgfx::LGFXBase &g);
     void drawHome(lgfx::LGFXBase &g);
@@ -102,11 +91,7 @@ class App
     uint32_t _now = 0;
     uint32_t _lastStep = 0;
     uint32_t _hintStart = 0;
-    Trans _pending = Trans::None, _trans = Trans::None;
-    bool _hideMascot = false;
     Notice _toast;
-    uint32_t _transStart = 0, _transFrame = 0;
-    uint16_t *_from = nullptr, *_to = nullptr;
     bool _hint = false;
 };
 

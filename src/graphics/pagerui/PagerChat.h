@@ -60,7 +60,6 @@ class ChatStore
     ChatMsg &at(int i) { return _m[(_head + i) % CAP]; }
     static bool belongs(const ChatMsg &m, const Conversation &c);
     static Conversation conversationOf(const ChatMsg &m);
-    int unread(const Conversation &c) const;
     int unreadTotal() const;
     void markRead(const Conversation &c);
     void touch(ChatMsg &m) // after changing m in place
@@ -94,6 +93,8 @@ class ChatStore
     int _head = 0, _count = 0;
     uint32_t _version = 1;
     uint32_t _gen = 0;
+    mutable uint32_t _unreadAt = 0; // version _unread was counted at
+    mutable int _unread = 0;
 };
 
 // Someone to start a direct message with.
@@ -143,6 +144,7 @@ class Chats
     const char *notice() const { return _notice.text; }
     bool inChat() const { return _inChat; }
     bool picking() const { return _picking; }
+    int selected() const { return _index; }
     int contactsShown() const { return _shownCount; }
 
   private:
@@ -161,6 +163,8 @@ class Chats
     static constexpr int MAX_CONV = 48;
     Conversation _conv[MAX_CONV];
     uint32_t _convLast[MAX_CONV];
+    uint16_t _convUnread[MAX_CONV];
+    int _unreadTotal = 0;
     int _convCount = 0;
     int _index = 0, _top = 0; // row 0 is "new message", conversations follow
 
