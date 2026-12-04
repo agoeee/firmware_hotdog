@@ -11,7 +11,7 @@ constexpr int HEIGHT = 222;
 
 // What the screens show; filled in by the firmware side.
 struct Model {
-    char name[40] = "Meshtastic";
+    char name[40] = "MeshDog";
     char shortName[8] = "";
     char channel[20] = "";
     char clock[8] = "--:--";

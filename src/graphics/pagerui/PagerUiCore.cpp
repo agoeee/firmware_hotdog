@@ -250,8 +250,8 @@ void App::drawLock(lgfx::LGFXBase &g)
     drawHotdog(g, 240, ground, _now, excited);
 
     const char *say = nullptr;
-    static const char *const QUIPS[] = {"relish the signal", "i'm on a roll", "mustard the courage",
-                                        "frankly, all clear", "ketchup with me later"};
+    static const char *const QUIPS[] = {"relish the signal", "i'm on a roll", "mustard the courage", "frankly, all clear",
+                                        "ketchup with me later"};
     if (excited)
         say = "hot off the mesh!";
     else if (model.battery >= 0 && model.battery <= 15 && !model.charging)
@@ -276,7 +276,7 @@ void App::drawLock(lgfx::LGFXBase &g)
         text(g, "set LoRa region in the app", 140, 182, AMBER);
     }
     text(g, model.date, WIDTH - 8, 182, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
-    text(g, _hint ? "// press the wheel to unlock" : "// meshtastic", 8, 204, ACCENT_DIM);
+    text(g, _hint ? "// press the wheel to unlock" : "// meshdog", 8, 204, ACCENT_DIM);
 }
 
 void App::drawCard(lgfx::LGFXBase &g, int k)
@@ -294,8 +294,7 @@ void App::drawCard(lgfx::LGFXBase &g, int k)
     g.drawRect(x, y, w, h, rgb(g, focus ? ACCENT : LINE));
     if (focus)
         g.drawRect(x - 2, y - 2, w + 4, h + 4, rgb(g, ACCENT_DIM));
-    text(g, TITLES[idx], cx, y + 12, focus ? ACCENT : DIM, focus ? &fonts::Font4 : &fonts::Font2,
-         lgfx::textdatum_t::top_center);
+    text(g, TITLES[idx], cx, y + 12, focus ? ACCENT : DIM, focus ? &fonts::Font4 : &fonts::Font2, lgfx::textdatum_t::top_center);
     if (!focus)
         return;
     char sub[32];
@@ -307,7 +306,7 @@ void App::drawCard(lgfx::LGFXBase &g, int k)
     } else if (TARGETS[idx] == Screen::Nodes) {
         snprintf(sub, sizeof(sub), "%u known", (unsigned)model.nodesTotal);
     } else {
-        snprintf(sub, sizeof(sub), "device info");
+        snprintf(sub, sizeof(sub), "about meshdog");
     }
     text(g, sub, cx, y + h - 22, TEXT, &fonts::Font2, lgfx::textdatum_t::top_center);
 }
