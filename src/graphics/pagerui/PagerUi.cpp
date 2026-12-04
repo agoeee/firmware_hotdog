@@ -456,15 +456,8 @@ class PagerUiThread : public concurrency::OSThread
     {
         if (isFromUs(p) || p->decoded.emoji)
             return 0;
-        auto &m = _app.model;
-        const meshtastic_NodeInfoLite *node = nodeDB->getMeshNode(p->from);
-        if (node && node->long_name[0])
-            snprintf(m.lastFrom, sizeof(m.lastFrom), "%s", node->long_name);
-        else
-            snprintf(m.lastFrom, sizeof(m.lastFrom), "!%08x", (unsigned)p->from);
-        snprintf(m.lastText, sizeof(m.lastText), "%.*s", (int)p->decoded.payload.size, (const char *)p->decoded.payload.bytes);
         pagerChatReceived(*p);
-        m.unread = pagerChatStore().unreadTotal();
+        _app.model.unread = pagerChatStore().unreadTotal();
         if (!isMutedForPacket(*p))
             wake();
         _dirty = true;

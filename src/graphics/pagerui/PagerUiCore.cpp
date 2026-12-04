@@ -19,36 +19,6 @@ constexpr int CARDS = 4;
 const char *const TITLES[CARDS] = {"MESSAGES", "NODES", "MAP", "SETTINGS"};
 const Screen TARGETS[CARDS] = {Screen::Messages, Screen::Nodes, Screen::Map, Screen::Settings};
 
-// Word-wraps into at most maxLines lines.
-void wrapped(lgfx::LGFXBase &g, const char *s, int x, int y, int w, int maxLines, uint32_t color)
-{
-    char clean[240];
-    ascii(s, clean, sizeof(clean));
-    const size_t n = strlen(clean);
-    g.setFont(&fonts::Font2);
-    size_t start = 0;
-    for (int line = 0; line < maxLines && start < n; line++) {
-        char buf[240];
-        size_t len = 0, lastSpace = 0;
-        while (start + len < n) {
-            buf[len] = clean[start + len];
-            buf[len + 1] = 0;
-            if (g.textWidth(buf) > w)
-                break;
-            if (buf[len] == ' ')
-                lastSpace = len;
-            len++;
-        }
-        if (start + len < n && lastSpace)
-            len = lastSpace + 1;
-        if (!len)
-            break;
-        memcpy(buf, clean + start, len);
-        buf[len] = 0;
-        text(g, buf, x, y + line * 18, color);
-        start += len;
-    }
-}
 } // namespace
 
 bool changedArea(const uint16_t *frame, uint16_t *shown, int width, int y, int rows, Area &out)
@@ -462,35 +432,8 @@ void App::drawPage(lgfx::LGFXBase &g)
         map->draw(g, _now);
         return;
     }
-    const char *title = _screen == Screen::Messages ? "MESSAGES"
-                        : _screen == Screen::Nodes  ? "NODES"
-                        : _screen == Screen::Map    ? "MAP"
-                                                    : "SETTINGS";
-    text(g, title, 8, 22, ACCENT);
-    g.drawFastHLine(0, 42, WIDTH, rgb(g, LINE));
-    char b[96];
-    if (_screen == Screen::Messages) {
-        if (model.lastText[0]) {
-            snprintf(b, sizeof(b), "latest, from %s", model.lastFrom);
-            text(g, b, 8, 52, DIM);
-            wrapped(g, model.lastText, 8, 74, WIDTH - 16, 4, TEXT);
-        } else {
-            text(g, "no messages since power on", 8, 52, TEXT);
-        }
-        text(g, "reply from the phone app for now: chats come next", 8, 182, ACCENT_DIM);
-    } else if (_screen == Screen::Nodes) {
-        snprintf(b, sizeof(b), "%u nodes known, %u online", (unsigned)model.nodesTotal, (unsigned)model.nodesOnline);
-        text(g, b, 8, 52, TEXT);
-        text(g, "the node list comes in a later step", 8, 182, ACCENT_DIM);
-    } else {
-        snprintf(b, sizeof(b), "name     %s (%s)", model.name, model.shortName);
-        text(g, b, 8, 52, TEXT);
-        snprintf(b, sizeof(b), "channel  %s", model.channel);
-        text(g, b, 8, 72, TEXT);
-        text(g, model.regionUnset ? "region   NOT SET" : "region   set", 8, 92, model.regionUnset ? AMBER : TEXT);
-        text(g, "change settings from the phone app for now", 8, 182, ACCENT_DIM);
-    }
-    text(g, "backspace: back", WIDTH / 2, 204, DIM, &fonts::Font2, lgfx::textdatum_t::top_center);
+    // A screen whose component the firmware did not provide
+    text(g, "not available", WIDTH / 2, 100, DIM, &fonts::Font2, lgfx::textdatum_t::top_center);
 }
 
 void App::drawPairing(lgfx::LGFXBase &g)

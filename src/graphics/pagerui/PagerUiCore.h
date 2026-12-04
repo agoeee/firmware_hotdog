@@ -22,10 +22,8 @@ struct Model {
     char clock[8] = "--:--";
     char date[20] = "";
     char pairingPin[8] = ""; // non-empty while a phone is pairing
-    char lastFrom[40] = "";
-    char lastText[240] = "";
-    int battery = -1; // percent, -1 unknown
-    int signal = -1;  // bars 1-4, -1 nothing heard lately
+    int battery = -1;        // percent, -1 unknown
+    int signal = -1;         // bars 1-4, -1 nothing heard lately
     bool charging = false;
     bool gpsFix = false;
     bool btConnected = false;

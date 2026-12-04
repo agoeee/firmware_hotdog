@@ -56,8 +56,6 @@ int main()
     assert(a.screen() == Screen::Nodes);
     a.input(Key::Back);
     assert(a.screen() == Screen::Home);
-    strcpy(a.model.lastFrom, "Ridge Runner");
-    strcpy(a.model.lastText, "anyone copy on the north side? \xF0\x9F\x8C\xAD we are at the trailhead and will head up in about twenty minutes if the weather holds");
     a.input(Key::Char, 'm');
     assert(a.screen() == Screen::Messages && a.model.unread == 0);
     shot(a, "msg.ppm", 8000);
@@ -68,7 +66,7 @@ int main()
     strcpy(a.model.pairingPin, "481203");
     shot(a, "pin.ppm", 9000);
     // long text and extreme values must not crash
-    memset(a.model.lastText, 'x', sizeof(a.model.lastText) - 1);
+    memset(a.model.name, 'x', sizeof(a.model.name) - 1);
     a.model.pairingPin[0] = 0;
     a.input(Key::Char, 'm');
     for (int i = 0; i < 2000; i++) {
