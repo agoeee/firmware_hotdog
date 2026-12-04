@@ -134,7 +134,9 @@ constexpr Choice C_PRECISION[] = {{0, "Off"},      {32, "Precise"}, {19, "~45 m"
                                   {13, "~2.9 km"}, {12, "~5.8 km"}, {11, "~11.7 km"}, {10, "~23.3 km"}};
 constexpr Choice C_SECONDARY_ROLE[] = {{0, "Disabled"}, {2, "Secondary"}};
 constexpr int PSK_NEW_128 = 100, PSK_NEW_256 = 101;
-constexpr Choice C_PSK_CHOICES[] = {{0, "None (no encryption)"},
+constexpr int PSK_KEEP = -1;
+constexpr Choice C_PSK_CHOICES[] = {{PSK_KEEP, "Keep current key"},
+                                    {0, "None (no encryption)"},
                                     {1, "Default (public)"},
                                     {PSK_NEW_128, "New random AES-128"},
                                     {PSK_NEW_256, "New random AES-256"}};
@@ -171,10 +173,6 @@ bool smartOn(const Staged &s, int)
 bool fixedOn(const Staged &s, int)
 {
     return s.config.position.fixed_position;
-}
-bool hasAdminKey(const Staged &s, int)
-{
-    return s.config.security.admin_key_count > 0;
 }
 bool chanSecondary(const Staged &, int c)
 {
@@ -238,8 +236,8 @@ const Field F_ROOT[] = {
 };
 
 const Field F_USER[] = {
-    F_TEXT("Long name", owner.long_name, 24).note("up to 24 bytes"),
-    F_TEXT("Short name", owner.short_name, 4).note("up to 4 bytes"),
+    F_TEXT("Long name", owner.long_name, 24).required().note("1 to 24 bytes"),
+    F_TEXT("Short name", owner.short_name, 4).required().note("1 to 4 bytes"),
     F_BOOL("Unmessageable", owner.is_unmessagable).hasFlag(S_OFF(owner.has_is_unmessagable)).note("others cannot DM you"),
     F_BOOL("Licensed (ham)", owner.is_licensed).note("turns off encryption on all channels"),
     F_TEXT("Status", module.statusmessage.node_status, 79).hasFlag(S_OFF(module.has_statusmessage)).note("shown to others"),
@@ -293,8 +291,6 @@ const Field F_DEVICE[] = {
     F_BOOL("Double tap = button", config.device.double_tap_as_button_press),
     F_NOTBOOL("Triple click ping", config.device.disable_triple_click),
     F_NOTBOOL("LED heartbeat", config.device.led_heartbeat_disabled),
-    F_INT("Button GPIO", config.device.button_gpio, 0, 48).note("0 = board default"),
-    F_INT("Buzzer GPIO", config.device.buzzer_gpio, 0, 48).note("0 = board default"),
 };
 
 const Field F_POSITION[] = {
@@ -318,9 +314,6 @@ const Field F_POSITION[] = {
     F_BIT("Send timestamp", config.position.position_flags, 128),
     F_BIT("Send heading", config.position.position_flags, 256),
     F_BIT("Send speed", config.position.position_flags, 512),
-    F_INT("GPS RX pin", config.position.rx_gpio, 0, 48).note("0 = board default"),
-    F_INT("GPS TX pin", config.position.tx_gpio, 0, 48).note("0 = board default"),
-    F_INT("GPS enable pin", config.position.gps_en_gpio, 0, 48).note("0 = board default"),
 };
 
 const Field F_POWER[] = {
@@ -374,7 +367,7 @@ const Field F_NETWORK[] = {
 const Field F_SECURITY[] = {
     F_INFO("Public key", INFO_PUBLIC_KEY),
     F_INFO("Admin keys", INFO_ADMIN_KEYS),
-    F_BOOL("Managed by admin", config.security.is_managed).when(hasAdminKey).note("locks local changes, admin key only"),
+    F_INFO("Managed by admin", INFO_MANAGED),
     F_BOOL("Serial console", config.security.serial_enabled),
     F_BOOL("Debug log over API", config.security.debug_log_api_enabled),
     F_BOOL("Legacy admin channel", config.security.admin_channel_enabled),
@@ -426,8 +419,6 @@ const Field F_MQTT[] = {
 const Field F_SERIAL[] = {
     F_BOOL("Enabled", module.serial.enabled).hasFlag(S_OFF(module.has_serial)),
     F_BOOL("Echo", module.serial.echo).when(serialOn),
-    F_INT("RX pin", module.serial.rxd, 0, 48).when(serialOn),
-    F_INT("TX pin", module.serial.txd, 0, 48).when(serialOn),
     F_ENUM("Baud", module.serial.baud, C_SERIAL_BAUD).when(serialOn),
     F_INT("Timeout", module.serial.timeout, 0, U32).when(serialOn).note("ms, 0 = default"),
     F_ENUM("Mode", module.serial.mode, C_SERIAL_MODE).when(serialOn),
@@ -442,15 +433,12 @@ const Field F_EXTNOTIF[] = {
     F_BOOL("Alert on bell", module.external_notification.alert_bell).when(extOn),
     F_BOOL("  with buzzer", module.external_notification.alert_bell_buzzer).when(extOn),
     F_BOOL("  with vibration", module.external_notification.alert_bell_vibra).when(extOn),
-    F_INT("Output pin", module.external_notification.output, 0, 48).when(extOn),
-    F_INT("Buzzer pin", module.external_notification.output_buzzer, 0, 48).when(extOn),
-    F_INT("Vibration pin", module.external_notification.output_vibra, 0, 48).when(extOn),
     F_INT("Output time", module.external_notification.output_ms, 0, U32).when(extOn).note("ms, 0 = 1000"),
     F_BOOL("Active high", module.external_notification.active).when(extOn),
     F_BOOL("Use PWM buzzer", module.external_notification.use_pwm).when(extOn),
     F_BOOL("Use I2S as buzzer", module.external_notification.use_i2s_as_buzzer).when(extOn),
     F_INT("Nag timeout", module.external_notification.nag_timeout, 0, 65535).when(extOn).note("s, 0 = no repeat"),
-    F_TEXT("Ringtone", ringtone, 230).when(extOn).note("RTTTL"),
+    F_TEXT("Ringtone", ringtone, 229).required().when(extOn).note("RTTTL"),
 };
 
 const Field F_STOREFORWARD[] = {
@@ -494,12 +482,7 @@ const Field F_CANNED[] = {
 
 const Field F_AUDIO[] = {
     F_BOOL("Codec2", module.audio.codec2_enabled).hasFlag(S_OFF(module.has_audio)),
-    F_INT("PTT pin", module.audio.ptt_pin, 0, 48),
     F_ENUM("Bitrate", module.audio.bitrate, C_AUDIO_BAUD),
-    F_INT("I2S WS", module.audio.i2s_ws, 0, 48),
-    F_INT("I2S SD", module.audio.i2s_sd, 0, 48),
-    F_INT("I2S DIN", module.audio.i2s_din, 0, 48),
-    F_INT("I2S SCK", module.audio.i2s_sck, 0, 48),
 };
 
 const Field F_REMOTEHW[] = {
@@ -524,7 +507,6 @@ const Field F_AMBIENT[] = {
 const Field F_DETECTION[] = {
     F_BOOL("Enabled", module.detection_sensor.enabled).hasFlag(S_OFF(module.has_detection_sensor)),
     F_TEXT("Name", module.detection_sensor.name, 19).when(detectOn).note("e.g. Motion"),
-    F_INT("Pin", module.detection_sensor.monitor_pin, 0, 48).when(detectOn),
     F_ENUM("Trigger", module.detection_sensor.detection_trigger_type, C_TRIGGER).when(detectOn),
     F_BOOL("Pull-up", module.detection_sensor.use_pullup).when(detectOn),
     F_INT("Min broadcast", module.detection_sensor.minimum_broadcast_secs, 0, U32).when(detectOn).note("s"),
@@ -705,10 +687,10 @@ const char *choiceLabel(const Field &f, int64_t v)
     return nullptr;
 }
 
-void describePsk(const meshtastic_ChannelSettings_psk_t &psk, char *buf, size_t n)
+void describePsk(const meshtastic_ChannelSettings_psk_t &psk, int chan, char *buf, size_t n)
 {
     if (psk.size == 0)
-        snprintf(buf, n, "none");
+        snprintf(buf, n, chan > 0 ? "same as primary" : "none");
     else if (psk.size == 1 && psk.bytes[0] == 0)
         snprintf(buf, n, "none");
     else if (psk.size == 1 && psk.bytes[0] == 1)
@@ -911,7 +893,7 @@ void Settings::value(const Field &f, int chan, char *buf, size_t n) const
         break;
     }
     case FK::Psk:
-        describePsk(*(const meshtastic_ChannelSettings_psk_t *)at(*_staged, f, chan), buf, n);
+        describePsk(*(const meshtastic_ChannelSettings_psk_t *)at(*_staged, f, chan), chan, buf, n);
         break;
     case FK::Info:
         _backend.info((int)f.hi, buf, n);
@@ -978,6 +960,10 @@ void Settings::commitEdit(uint32_t now)
     case FK::Text: {
         if (strlen(_edit) > (size_t)f.hi) {
             snprintf(err, sizeof(err), "too long: %d bytes at most", (int)f.hi);
+            break;
+        }
+        if (f.lo > 0 && strspn(_edit, " ") == strlen(_edit)) {
+            snprintf(err, sizeof(err), "cannot be blank");
             break;
         }
         char *dst = (char *)at(*_staged, f, chan);
@@ -1051,6 +1037,10 @@ void Settings::pickChoice(uint32_t now)
     const Field &f = *_editField;
     const int chan = _stack[_depth].chan;
     if (f.kind == FK::Psk) {
+        if (choice == PSK_KEEP) {
+            rebuild();
+            return;
+        }
         auto &psk = *(meshtastic_ChannelSettings_psk_t *)at(*_staged, f, chan);
         memset(&psk, 0, sizeof(psk));
         if (choice == PSK_NEW_128 || choice == PSK_NEW_256) {
@@ -1066,7 +1056,9 @@ void Settings::pickChoice(uint32_t now)
         meshtastic_Channel &c = _staged->channel[chan];
         if (f.perChannel && f.kind == FK::Enum && f.choices == C_SECONDARY_ROLE) {
             c.index = (int8_t)chan;
-            if (choice != meshtastic_Channel_Role_DISABLED) {
+            if (choice == meshtastic_Channel_Role_DISABLED && _live->channel[chan].role == meshtastic_Channel_Role_DISABLED) {
+                c = _live->channel[chan]; // switched on and off again: nothing to save
+            } else if (choice != meshtastic_Channel_Role_DISABLED) {
                 c.has_settings = true;
                 if (c.settings.psk.size == 0) {
                     c.settings.psk.size = 32;
@@ -1079,17 +1071,63 @@ void Settings::pickChoice(uint32_t now)
     rebuild();
 }
 
-void Settings::save(uint32_t now)
+bool Settings::offered(const Field &f, int32_t v) const
+{
+    // Choices that would leave the pager unable to reach the mesh or the phone
+    if (f.choices == C_REGION)
+        return v != meshtastic_Config_LoRaConfig_RegionCode_UNSET && v != meshtastic_Config_LoRaConfig_RegionCode_LORA_24;
+    if (f.choices == C_DISPLAY_MODE)
+        return v != meshtastic_Config_DisplayConfig_DisplayMode_COLOR; // turns Bluetooth off
+    return true;
+}
+
+bool Settings::save(uint32_t now)
 {
     if (!changes()) {
         say("nothing to save", now);
-        return;
+        return false;
     }
+    if (_live->config.security.is_managed) {
+        say("managed by an admin: change it from their node", now);
+        return false;
+    }
+    // Start from what the device has now and change only the fields edited here, so changes made
+    // meanwhile by the phone or the firmware (new keys, for one) are not overwritten.
+    Staged *fresh = new Staged();
+    Staged *out = new Staged();
+    _backend.load(*fresh);
+    memcpy(out, fresh, sizeof(Staged));
+    for (int p = 0; p < P_COUNT; p++) {
+        const Page &pg = PAGES[p];
+        const int chans = p == P_CHANNEL ? CHANNELS : 1;
+        for (int c = 0; c < chans; c++)
+            for (int i = 0; i < pg.count; i++) {
+                const Field &f = pg.fields[i];
+                if (!changed(f, c))
+                    continue;
+                memcpy(at(*out, f, c), at(*_staged, f, c), f.size);
+                markHas(*out, f, c);
+            }
+    }
+    for (int c = 1; c < CHANNELS; c++)
+        if (memcmp(&_staged->channel[c], &_live->channel[c], sizeof(meshtastic_Channel)) != 0) {
+            out->channel[c].index = (int8_t)c;
+            out->channel[c].has_settings = _staged->channel[c].has_settings;
+        }
+
     char msg[64] = "";
-    const bool restarting = _backend.apply(*_live, *_staged, msg, sizeof(msg));
+    if (out->config.position.fixed_position && !fresh->config.position.fixed_position && !out->fixed.latitude_i &&
+        !out->fixed.longitude_i)
+        snprintf(msg, sizeof(msg), "enter latitude and longitude first");
+    const bool restarting = msg[0] ? false : _backend.apply(*fresh, *out, msg, sizeof(msg));
+    delete fresh;
+    delete out;
     if (msg[0]) {
         say(msg, now);
-    } else if (restarting) {
+        rebuild();
+        return false;
+    }
+    if (restarting) {
         _restarting = true;
         say("saved - MeshDog is restarting...", now);
     } else {
@@ -1098,6 +1136,7 @@ void Settings::save(uint32_t now)
         say("saved", now);
     }
     rebuild();
+    return true;
 }
 
 void Settings::activate(uint32_t now)
@@ -1122,8 +1161,13 @@ void Settings::activate(uint32_t now)
     case FK::Psk: {
         _editField = &f;
         _pickFor = PickFor::Field;
-        _pick = f.kind == FK::Psk ? C_PSK_CHOICES : f.choices;
-        _pickCount = f.kind == FK::Psk ? count(C_PSK_CHOICES) : f.nChoices;
+        const Choice *all = f.kind == FK::Psk ? C_PSK_CHOICES : f.choices;
+        const int n = f.kind == FK::Psk ? count(C_PSK_CHOICES) : f.nChoices;
+        _pickCount = 0;
+        for (int i = 0; i < n && _pickCount < (int)(sizeof(_pickBuf) / sizeof(_pickBuf[0])); i++)
+            if (f.kind == FK::Psk || offered(f, all[i].value))
+                _pickBuf[_pickCount++] = all[i];
+        _pick = _pickBuf;
         _pickIndex = 0;
         const int64_t cur = f.kind == FK::Psk ? -1 : getInt(*_staged, f, chan);
         for (int i = 0; i < _pickCount; i++)
@@ -1212,10 +1256,17 @@ bool Settings::input(Key k, char c, uint32_t now)
         else if (k == Key::Prev && _pickIndex > 0)
             _pickIndex--;
         else if (k == Key::Press) {
-            const bool leaving = _pickFor == PickFor::Exit && _pick[_pickIndex].value != 2;
-            pickChoice(now);
-            if (leaving && !_restarting)
-                return false;
+            const int choice = _pick[_pickIndex].value;
+            if (_pickFor == PickFor::Exit && choice == 0) {
+                _mode = Mode::Browse;
+                if (save(now) && !_restarting)
+                    return false; // saved without a restart: leave; a failure stays to show why
+            } else {
+                const bool leaving = _pickFor == PickFor::Exit && choice == 1;
+                pickChoice(now);
+                if (leaving)
+                    return false;
+            }
         } else if (k == Key::Back || k == Key::Cancel)
             _mode = Mode::Browse;
         if (_pickIndex < _pickTop)
@@ -1345,6 +1396,9 @@ void Settings::draw(lgfx::LGFXBase &g, uint32_t now)
         g.drawRect(x + 10, y + 32, w - 20, 24, rgb(g, ACCENT_DIM));
         char shown[240];
         ascii(_edit, shown, sizeof(shown));
+        if (f.hint == SECRET) // show only the last character typed
+            for (char *q = shown; *q && q[1]; q++)
+                *q = '*';
         // Keep the end of long entries in view
         g.setFont(&fonts::Font2);
         const char *tail = shown;

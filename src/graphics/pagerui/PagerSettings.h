@@ -86,6 +86,12 @@ struct Field {
         f.zeroOk = true;
         return f;
     }
+    constexpr Field required() const // text that cannot be left blank
+    {
+        Field f = *this;
+        f.lo = 1;
+        return f;
+    }
     constexpr Field ask() const
     {
         Field f = *this;
@@ -130,6 +136,7 @@ enum InfoId : int {
     INFO_PUBLIC_KEY,
     INFO_ADMIN_KEYS,
     INFO_STORAGE,
+    INFO_MANAGED,
 };
 
 class SettingsBackend
@@ -185,7 +192,8 @@ class Settings
     void startEdit(const Field &f);
     void commitEdit(uint32_t now);
     void pickChoice(uint32_t now);
-    void save(uint32_t now);
+    bool save(uint32_t now); // false if nothing was sent
+    bool offered(const Field &f, int32_t value) const;
     void say(const char *msg, uint32_t now);
     bool rowVisible(const Field &f, int chan) const;
     void value(const Field &f, int chan, char *buf, size_t n) const;
@@ -202,6 +210,7 @@ class Settings
 
     PickFor _pickFor = PickFor::Field;
     const Choice *_pick = nullptr;
+    Choice _pickBuf[48];
     int _pickCount = 0;
     int _pickIndex = 0;
     int _pickTop = 0;

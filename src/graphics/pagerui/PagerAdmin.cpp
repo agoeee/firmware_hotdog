@@ -17,6 +17,7 @@
 #include <string.h>
 
 #if !MESHTASTIC_EXCLUDE_EXTERNALNOTIFICATION
+#include "meshtastic/rtttl.pb.h"
 extern meshtastic_RTTTLConfig rtttlConfig;
 #endif
 
@@ -156,6 +157,9 @@ class FirmwareSettings : public pagerui::SettingsBackend
             break;
         case pagerui::INFO_ADMIN_KEYS:
             snprintf(buf, n, "%u set", (unsigned)config.security.admin_key_count);
+            break;
+        case pagerui::INFO_MANAGED:
+            snprintf(buf, n, "%s", config.security.is_managed ? "yes - settings locked here" : "no");
             break;
         case pagerui::INFO_STORAGE:
             snprintf(buf, n, "%u of %u KB used", (unsigned)(FSCom.usedBytes() / 1024), (unsigned)(FSCom.totalBytes() / 1024));
