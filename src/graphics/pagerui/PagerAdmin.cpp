@@ -70,11 +70,13 @@ class FirmwareSettings : public pagerui::SettingsBackend
         if (live.uiTheme != st.uiTheme) // ours alone: no admin message, no restart
             pagerStoreTheme(st.uiTheme);
         // Check everything encodes first, so a failure never leaves half the changes applied
-        bool restart = false;
-        if (!send(live, st, false, restart, msg, n))
+        if (!send(live, st, false, msg, n))
             return false;
-        send(live, st, true, restart, msg, n);
-        return restart;
+        // No edit transaction: its commit always restarts. Each change is applied on its own and the
+        // firmware schedules a restart only for those that need one (LoRa and status, for two, apply live).
+        const uint32_t before = rebootAtMsec;
+        send(live, st, true, msg, n);
+        return rebootAtMsec != 0 && rebootAtMsec != before;
     }
 
     void action(int id) override
@@ -242,12 +244,10 @@ class FirmwareSettings : public pagerui::SettingsBackend
         return true;
     }
 
-    // False, with msg set, if a change cannot be sent. restart says whether the device restarts to apply them.
-    bool send(const Staged &live, const Staged &st, bool really, bool &restart, char *msg, size_t n)
+    // False, with msg set, if a change cannot be sent.
+    bool send(const Staged &live, const Staged &st, bool really, char *msg, size_t n)
     {
 #define CHANGED(m) (memcmp(&live.m, &st.m, sizeof(st.m)) != 0)
-        // Owner, config and module changes restart the device; group them so it restarts once
-        restart = CHANGED(config) || CHANGED(module) || CHANGED(owner);
         meshtastic_AdminMessage *m;
         auto out = [&](const char *what) {
             if (deliver(*m, really))
@@ -256,13 +256,6 @@ class FirmwareSettings : public pagerui::SettingsBackend
             return false;
         };
 
-        if (restart) {
-            m = &message();
-            m->which_payload_variant = meshtastic_AdminMessage_begin_edit_settings_tag;
-            m->begin_edit_settings = true;
-            if (!out("settings"))
-                return false;
-        }
         if (CHANGED(owner)) {
             m = &message();
             m->which_payload_variant = meshtastic_AdminMessage_set_owner_tag;
@@ -353,13 +346,6 @@ class FirmwareSettings : public pagerui::SettingsBackend
                 return false;
         }
 
-        if (restart) {
-            m = &message();
-            m->which_payload_variant = meshtastic_AdminMessage_commit_edit_settings_tag;
-            m->commit_edit_settings = true;
-            if (!out("settings"))
-                return false;
-        }
         return true;
 #undef CHANGED
 #undef CONFIG
