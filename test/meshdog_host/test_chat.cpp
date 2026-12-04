@@ -60,6 +60,24 @@ struct Fake : ChatBackend {
         return nextId++;
     }
     const char *failure(uint8_t r) override { return r == 3 ? "Timeout" : "error"; }
+    void day(uint32_t t, char *buf, size_t n) override
+    {
+        snprintf(buf, n, "%s", t / 86400 == 1764800000 / 86400 ? "Today" : "Yesterday");
+    }
+    int contacts(Contact *out, int max) override
+    {
+        const char *names[] = {"Ridge Runner 3", "Fire Tower 2", "Mule Deer 6", "Summit Relay 4", "Trail Angel 5"};
+        int n = 0;
+        for (int i = 0; i < 5 && n < max; i++, n++) {
+            out[n] = Contact{};
+            out[n].num = 0x1003 + i * 7;
+            snprintf(out[n].shortName, sizeof(out[n].shortName), "%c%c%02d", names[i][0], names[i][1], i + 1);
+            snprintf(out[n].longName, sizeof(out[n].longName), "%s", names[i]);
+            out[n].favorite = i < 2;
+            out[n].lastHeard = 1764800000 - 300 * (i + 1);
+        }
+        return n;
+    }
 };
 static ChatMsg incoming(uint32_t id, uint32_t from, bool dm, uint8_t ch, const char *t, uint32_t time)
 {
@@ -93,14 +111,30 @@ int main()
     store.add(incoming(1, 0x1001, false, 0, "anyone copy on the north side?", 1764790000));
     store.add(incoming(2, 0x1002, false, 0, "loud and clear from the fire tower", 1764790100));
     store.add(incoming(4, 0x1004, false, 1, "dinner at six", 1764795000));
+    store.add(incoming(9, 0x1003, true, 0, "made it back down, thanks for the weather tip", 1764700000));
     store.add(incoming(3, 0x1003, true, 0, "hey, are you heading up tomorrow? we could meet at the trailhead around seven if the weather holds", 1764799000));
-    assert(store.unreadTotal() == 4);
+    store.add(incoming(10, 0x1003, true, 0, "bring the big thermos", 1764799060));
+    assert(store.unreadTotal() == 6);
 
     a.input(Key::Press);
     a.input(Key::Char, 'm');
     assert(a.screen() == Screen::Messages && !chats.inChat());
     shot(a, "list", 5000);
     assert(chats.conversations() == 3); // LongFast, Family, the DM
+    // New message: above the conversations, a contact picker with favourites first, found by typing
+    a.input(Key::Prev);
+    a.input(Key::Press);
+    assert(chats.picking() && chats.contactsShown() == 5);
+    shot(a, "picker", 5500);
+    a.input(Key::Char, 'f');
+    a.input(Key::Char, 'i');
+    assert(chats.contactsShown() == 1); // Fire Tower 2
+    a.input(Key::Back);
+    a.input(Key::Back);
+    assert(chats.picking() && chats.contactsShown() == 5);
+    a.input(Key::Back);
+    assert(!chats.picking() && !chats.inChat());
+    a.input(Key::Next); // back to the newest conversation
     // newest first: the DM
     a.input(Key::Press);
     assert(chats.inChat());

@@ -96,6 +96,15 @@ class ChatStore
     uint32_t _gen = 0;
 };
 
+// Someone to start a direct message with.
+struct Contact {
+    uint32_t num;
+    char shortName[5];
+    char longName[25];
+    bool favorite;
+    uint32_t lastHeard; // seconds since 1970, 0 if never
+};
+
 class ChatBackend
 {
   public:
@@ -110,6 +119,10 @@ class ChatBackend
     // The message with this id is now in the store: apply any receipt that arrived while sending.
     virtual void stored(uint32_t id) {}
     virtual const char *failure(uint8_t reason) = 0; // a routing error in a few words
+    // "Today", "Yesterday" or "Thu, Dec 3" for a message's day, in the user's time zone
+    virtual void day(uint32_t t, char *buf, size_t n) = 0;
+    // Nodes one can message: favourites first, then the most recently heard. Returns how many.
+    virtual int contacts(Contact *out, int max) = 0;
 };
 
 class Chats
@@ -129,6 +142,8 @@ class Chats
     const char *draft() const { return _draft; }
     const char *notice() const { return _notice.text; }
     bool inChat() const { return _inChat; }
+    bool picking() const { return _picking; }
+    int contactsShown() const { return _shownCount; }
 
   private:
     void listConversations();
@@ -136,6 +151,9 @@ class Chats
     void drawList(lgfx::LGFXBase &g, uint32_t now);
     void drawChat(lgfx::LGFXBase &g, uint32_t now);
     void sendDraft(uint32_t now);
+    void drawPicker(lgfx::LGFXBase &g, uint32_t now);
+    bool pickerInput(Key k, char c, uint32_t now);
+    void filterContacts();
 
     ChatStore &_store;
     ChatBackend &_backend;
@@ -144,7 +162,16 @@ class Chats
     Conversation _conv[MAX_CONV];
     uint32_t _convLast[MAX_CONV];
     int _convCount = 0;
-    int _index = 0, _top = 0;
+    int _index = 0, _top = 0; // row 0 is "new message", conversations follow
+
+    // New message: pick a contact
+    static constexpr int MAX_CONTACTS = 96;
+    bool _picking = false;
+    Contact _contacts[MAX_CONTACTS];
+    int _contactCount = 0;
+    int16_t _shown[MAX_CONTACTS];
+    int _shownCount = 0, _pIndex = 0, _pTop = 0;
+    char _filter[16] = "";
 
     bool _inChat = false;
     Conversation _cur{};

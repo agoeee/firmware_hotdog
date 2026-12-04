@@ -1,6 +1,8 @@
 #if defined(PAGER_UI)
 #include "PagerChat.h"
+#include "PagerNodes.h"
 #include "PagerUiDraw.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +12,8 @@ namespace pagerui
 namespace
 {
 constexpr int ROWS = 7, ROW_H = 20, LIST_Y = 46;
-constexpr int COMPOSE_Y = 186, BUBBLE_W = 330, LINE_H = 16;
+constexpr int COMPOSE_Y = 186, BUBBLE_W = 330, LINE_H = 16, PICK_ROWS = 6;
+constexpr int CHIP_W = 34; // short-name badge
 constexpr uint32_t MAGIC = 0x4D444348; // "MDCH"
 constexpr uint8_t VERSION = 2; // 1 had no generation
 constexpr size_t HEADER = 4 * 4 + 5; // a message's fixed fields
@@ -45,19 +48,6 @@ int wrap(lgfx::LGFXBase &g, const char *s, int w, int16_t *start, uint8_t *len, 
     return lines;
 }
 
-const char *statusText(const ChatMsg &m)
-{
-    switch (m.status) {
-    case MSG_SENDING:
-        return "sending";
-    case MSG_RELAYED:
-        return m.flags & MSG_DM ? "on its way" : "sent";
-    case MSG_DELIVERED:
-        return "delivered";
-    default:
-        return "";
-    }
-}
 } // namespace
 
 // ---- store ---------------------------------------------------------------------------
@@ -333,14 +323,16 @@ bool Chats::animating(uint32_t now) const
 
 void Chats::open()
 {
-    _inChat = false;
-    _index = _top = 0;
+    _inChat = _picking = false;
+    _top = 0;
     listConversations();
+    _index = _convCount ? 1 : 0; // the most recent conversation; "new message" sits above it
 }
 
 void Chats::openConversation(const Conversation &c)
 {
     _inChat = true;
+    _picking = false;
     _cur = c;
     _scroll = 0;
     _store.markRead(c);
@@ -457,20 +449,111 @@ bool Chats::input(Key k, char c, uint32_t now)
         }
         return true;
     }
-    if (k == Key::Next && _index + 1 < _convCount)
+    if (_picking)
+        return pickerInput(k, c, now);
+    if (k == Key::Next && _index < _convCount)
         _index++;
     else if (k == Key::Prev && _index > 0)
         _index--;
-    else if ((k == Key::Press) && _convCount)
-        openConversation(_conv[_index]);
+    else if (k == Key::Press && _index == 0) {
+        _picking = true;
+        _filter[0] = 0;
+        _pIndex = _pTop = 0;
+        _contactCount = _backend.contacts(_contacts, MAX_CONTACTS);
+        filterContacts();
+    } else if (k == Key::Press)
+        openConversation(_conv[_index - 1]);
     else if (k == Key::Back || k == Key::Cancel)
         return false;
     keepVisible(_top, _index, ROWS);
     return true;
 }
 
+namespace
+{
+bool containsNoCase(const char *hay, const char *needle)
+{
+    if (!*needle)
+        return true;
+    for (; *hay; hay++) {
+        const char *h = hay, *n = needle;
+        while (*h && *n && tolower((unsigned char)*h) == tolower((unsigned char)*n))
+            h++, n++;
+        if (!*n)
+            return true;
+    }
+    return false;
+}
+} // namespace
+
+void Chats::filterContacts()
+{
+    _shownCount = 0;
+    for (int i = 0; i < _contactCount; i++)
+        if (containsNoCase(_contacts[i].longName, _filter) || containsNoCase(_contacts[i].shortName, _filter))
+            _shown[_shownCount++] = (int16_t)i;
+    if (_pIndex >= _shownCount)
+        _pIndex = _shownCount ? _shownCount - 1 : 0;
+    keepVisible(_pTop, _pIndex, PICK_ROWS, _shownCount);
+}
+
+bool Chats::pickerInput(Key k, char c, uint32_t now)
+{
+    const size_t fl = strlen(_filter);
+    if (k == Key::Char && c > ' ' && fl + 1 < sizeof(_filter)) {
+        _filter[fl] = c;
+        _filter[fl + 1] = 0;
+        _pIndex = _pTop = 0;
+        filterContacts();
+    } else if ((k == Key::Back || k == Key::DeleteWord) && fl) {
+        _filter[k == Key::DeleteWord ? 0 : fl - 1] = 0;
+        filterContacts();
+    } else if (k == Key::Back || k == Key::Cancel) {
+        _picking = false;
+    } else if (k == Key::Next && _pIndex + 1 < _shownCount) {
+        _pIndex++;
+    } else if (k == Key::Prev && _pIndex > 0) {
+        _pIndex--;
+    } else if (k == Key::Press && _shownCount) {
+        openConversation(Conversation{true, _contacts[_shown[_pIndex]].num, 0});
+    }
+    keepVisible(_pTop, _pIndex, PICK_ROWS, _shownCount);
+    return true;
+}
+
+namespace
+{
+// A short-name badge in the node's colour, like the node list's
+void chip(lgfx::LGFXBase &g, int x, int y, const char *label, uint32_t color)
+{
+    char l[8];
+    ascii(label, l, sizeof(l));
+    g.fillRoundRect(x, y, CHIP_W, 16, 5, rgb(g, color));
+    text(g, l, x + CHIP_W / 2, y, BG, &fonts::Font2, lgfx::textdatum_t::top_center);
+}
+
+// One tick: on its way or sent; two: delivered
+void ticks(lgfx::LGFXBase &g, int x, int y, int count, uint32_t color)
+{
+    for (int i = 0; i < count; i++) {
+        const int ox = x + i * 6;
+        g.drawWideLine(ox, y + 4, ox + 3, y + 8, 1.0f, rgb(g, color));
+        g.drawWideLine(ox + 3, y + 8, ox + 9, y, 1.0f, rgb(g, color));
+    }
+}
+
+uint32_t dayOf(uint32_t t)
+{
+    return t / 86400; // only notices a change; the label comes from the backend
+}
+} // namespace
+
 void Chats::drawList(lgfx::LGFXBase &g, uint32_t now)
 {
+    if (_picking) {
+        drawPicker(g, now);
+        return;
+    }
     listConversations();
     text(g, "MESSAGES", 8, 22, ACCENT);
     const int total = _store.unreadTotal();
@@ -480,20 +563,36 @@ void Chats::drawList(lgfx::LGFXBase &g, uint32_t now)
         text(g, b, WIDTH - 8, 22, AMBER, &fonts::Font2, lgfx::textdatum_t::top_right);
     }
     g.drawFastHLine(0, 42, WIDTH, rgb(g, LINE));
-    for (int r = 0; r < ROWS && _top + r < _convCount; r++) {
+    const int rows = _convCount + 1;
+    for (int r = 0; r < ROWS && _top + r < rows; r++) {
         const int i = _top + r;
-        const Conversation &c = _conv[i];
         const int y = LIST_Y + r * ROW_H;
         const bool sel = i == _index;
         if (sel)
             rowHighlight(g, y, ROW_H);
+        if (i == 0) {
+            g.drawRoundRect(10, y + 1, CHIP_W, 16, 5, rgb(g, ACCENT));
+            text(g, "+", 10 + CHIP_W / 2, y, ACCENT, &fonts::Font2, lgfx::textdatum_t::top_center);
+            text(g, "New message", 54, y + 1, sel ? TEXT : ACCENT);
+            text(g, "pick a contact", WIDTH - 12, y + 1, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+            continue;
+        }
+        const Conversation &c = _conv[i - 1];
+        if (c.dm) {
+            char sn[8] = "", ln[8];
+            _backend.nodeName(c.peer, sn, sizeof(sn), ln, sizeof(ln));
+            chip(g, 10, y + 1, sn[0] ? sn : "?", badgeColor(c.peer));
+        } else {
+            g.fillRoundRect(10, y + 1, CHIP_W, 16, 5, rgb(g, ACCENT_DIM));
+            text(g, "#", 10 + CHIP_W / 2, y, TEXT, &fonts::Font2, lgfx::textdatum_t::top_center);
+        }
         char t[44];
         title(c, t, sizeof(t));
         char tc[44];
-        ascii(t, tc, sizeof(tc));
-        fit(g, tc, 150);
+        ascii(c.dm ? t : t + 1, tc, sizeof(tc)); // the badge already says it is a channel
+        fit(g, tc, 120);
         const int unread = _store.unread(c);
-        text(g, tc, 10, y + 1, unread ? TEXT : (sel ? TEXT : DIM));
+        text(g, tc, 54, y + 1, unread || sel ? TEXT : DIM);
         // the newest message, after the name
         const ChatMsg *last = nullptr;
         for (int k = _store.count() - 1; k >= 0 && !last; k--)
@@ -520,29 +619,74 @@ void Chats::drawList(lgfx::LGFXBase &g, uint32_t now)
             snprintf(prev, sizeof(prev), "%s%.70s", last->flags & MSG_MINE ? "you: " : "", last->text);
             char pc[80];
             ascii(prev, pc, sizeof(pc));
-            fit(g, pc, right - 170);
-            text(g, pc, 170, y + 1, DIM);
+            fit(g, pc, right - 184);
+            text(g, pc, 184, y + 1, unread ? TEXT : DIM);
         } else {
-            text(g, "no messages yet", 170, y + 1, LINE);
+            text(g, "no messages yet", 184, y + 1, LINE);
         }
     }
-    if (!_convCount)
-        text(g, "no channels enabled", WIDTH / 2, 100, DIM, &fonts::Font2, lgfx::textdatum_t::top_center);
+    scrollBar(g, LIST_Y, ROW_H, ROWS, rows, _top);
     text(g, "press: open   backspace: back", WIDTH / 2, 190, ACCENT_DIM, &fonts::Font2, lgfx::textdatum_t::top_center);
+}
+
+void Chats::drawPicker(lgfx::LGFXBase &g, uint32_t now)
+{
+    text(g, "NEW MESSAGE", 8, 22, ACCENT);
+    char f[40];
+    if (_filter[0])
+        snprintf(f, sizeof(f), "find: %s", _filter);
+    else
+        snprintf(f, sizeof(f), "%d contacts", _shownCount);
+    text(g, f, WIDTH - 8, 22, _filter[0] ? AMBER : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+    g.drawFastHLine(0, 42, WIDTH, rgb(g, LINE));
+    const uint32_t nowS = _backend.now();
+    for (int r = 0; r < PICK_ROWS && _pTop + r < _shownCount; r++) {
+        const int i = _pTop + r;
+        const Contact &ct = _contacts[_shown[i]];
+        const int y = LIST_Y + r * 22;
+        const bool sel = i == _pIndex;
+        if (sel)
+            rowHighlight(g, y, 22);
+        chip(g, 10, y + 2, ct.shortName[0] ? ct.shortName : "?", badgeColor(ct.num));
+        char ln[32];
+        ascii(ct.longName[0] ? ct.longName : "unnamed node", ln, sizeof(ln));
+        fit(g, ln, 260);
+        text(g, ln, 54, y + 3, sel ? TEXT : DIM);
+        if (ct.favorite)
+            text(g, "favorite", 330, y + 3, AMBER);
+        if (ct.lastHeard && nowS > ct.lastHeard) {
+            char a[16];
+            ago(nowS - ct.lastHeard, a, sizeof(a));
+            text(g, a, WIDTH - 12, y + 3, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+        }
+    }
+    scrollBar(g, LIST_Y, 22, PICK_ROWS, _shownCount, _pTop);
+    if (!_shownCount)
+        text(g, _filter[0] ? "no one matches" : "no nodes heard yet", WIDTH / 2, 100, DIM, &fonts::Font2,
+             lgfx::textdatum_t::top_center);
+    text(g, "type: find   press: message   backspace: back", WIDTH / 2, 190, ACCENT_DIM, &fonts::Font2,
+         lgfx::textdatum_t::top_center);
 }
 
 void Chats::drawChat(lgfx::LGFXBase &g, uint32_t now)
 {
     char t[44];
     title(_cur, t, sizeof(t));
-    text(g, t, 8, 22, ACCENT);
-    if (_cur.dm)
+    if (_cur.dm) {
+        char sn[8] = "", ln[8];
+        _backend.nodeName(_cur.peer, sn, sizeof(sn), ln, sizeof(ln));
+        chip(g, 8, 22, sn[0] ? sn : "?", badgeColor(_cur.peer));
+        text(g, t, 50, 22, ACCENT);
         text(g, "direct message", WIDTH - 8, 22, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+    } else {
+        text(g, t, 8, 22, ACCENT);
+        text(g, "channel", WIDTH - 8, 22, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+    }
     g.drawFastHLine(0, 42, WIDTH, rgb(g, LINE));
     _store.markRead(_cur); // anything arriving while it is open has been seen
 
     // Messages, newest at the bottom; _scroll hides the newest ones to read back
-    int idx[ChatStore::CAP];
+    static int idx[ChatStore::CAP]; // static: 1.2 KB kept off the UI thread's stack
     int n = 0;
     for (int i = 0; i < _store.count(); i++)
         if (ChatStore::belongs(_store.at(i), _cur))
@@ -553,12 +697,18 @@ void Chats::drawChat(lgfx::LGFXBase &g, uint32_t now)
     g.setClipRect(0, 44, WIDTH, COMPOSE_Y - 46);
     for (int k = n - 1 - _scroll; k >= 0 && y > 44; k--) {
         const ChatMsg &m = _store.at(idx[k]);
+        const ChatMsg *prev = k > 0 ? &_store.at(idx[k - 1]) : nullptr;
         const bool mine = m.flags & MSG_MINE;
+        // A new group: another sender, ten minutes apart, or another day
+        const bool newDay = !prev || (m.time && prev->time && dayOf(m.time) != dayOf(prev->time));
+        const bool group = newDay || prev->from != m.from || ((prev->flags ^ m.flags) & MSG_MINE) ||
+                           (m.time && prev->time && m.time - prev->time > 600);
         char clean[256];
         ascii(m.text, clean, sizeof(clean));
         int16_t starts[16];
         uint8_t lens[16];
-        const int lines = wrap(g, clean, BUBBLE_W - 16, starts, lens, 16);
+        const int textW = BUBBLE_W - 16 - (mine ? 18 : 0);
+        const int lines = wrap(g, clean, textW, starts, lens, 16);
         int widest = 0;
         char line[256];
         for (int l = 0; l < lines; l++) {
@@ -567,36 +717,73 @@ void Chats::drawChat(lgfx::LGFXBase &g, uint32_t now)
             const int w = g.textWidth(line);
             widest = w > widest ? w : widest;
         }
-        // the line above the bubble: who and when, and for ours how it went
-        char meta[80] = "", when[16] = "";
-        if (m.time)
-            _backend.clock(m.time, when, sizeof(when));
-        if (mine) {
-            if (m.status == MSG_FAILED)
-                snprintf(meta, sizeof(meta), "%s  failed: %s", when, _backend.failure(m.reason));
-            else
-                snprintf(meta, sizeof(meta), "%s  %s", when, statusText(m));
-        } else {
-            char sn[8] = "", ln[40] = "";
-            _backend.nodeName(m.from, sn, sizeof(sn), ln, sizeof(ln));
-            snprintf(meta, sizeof(meta), "%s  %s", ln[0] ? ln : sn[0] ? sn : "?", when);
+        const bool failed = mine && m.status == MSG_FAILED;
+        if (failed) { // why, under the bubble
+            char why[48];
+            snprintf(why, sizeof(why), "not sent: %s", _backend.failure(m.reason));
+            y -= 15;
+            text(g, why, WIDTH - 12, y, RED, &fonts::Font2, lgfx::textdatum_t::top_right);
         }
-        const int bh = lines * LINE_H + 6, bw = widest + 16;
+        const int bh = lines * LINE_H + 6, bw = widest + 16 + (mine ? 18 : 0);
         y -= bh;
-        const int bx = mine ? WIDTH - 10 - bw : 10;
-        g.fillRoundRect(bx, y, bw, bh, 6, rgb(g, mine ? ACCENT_DIM : PANEL));
-        if (!mine)
-            g.drawRoundRect(bx, y, bw, bh, 6, rgb(g, LINE));
+        const int bx = mine ? WIDTH - 10 - bw : (_cur.dm ? 10 : 10 + CHIP_W + 6);
+        if (mine) {
+            g.fillRoundRect(bx, y, bw, bh, 7, rgb(g, ACCENT_DIM));
+            if (failed)
+                g.drawRoundRect(bx, y, bw, bh, 7, rgb(g, RED));
+            // how it went, in the corner: dots sending, one tick sent, two delivered
+            const int tx = bx + bw - 20, ty = y + bh - 13;
+            if (m.status == MSG_SENDING)
+                for (int d = 0; d < 3; d++)
+                    g.fillRect(tx + d * 4, ty + 5, 2, 2, rgb(g, TEXT));
+            else if (m.status == MSG_RELAYED)
+                ticks(g, tx + 2, ty, 1, TEXT);
+            else if (m.status == MSG_DELIVERED)
+                ticks(g, tx - 2, ty, 2, TEXT);
+            else if (failed)
+                text(g, "!", tx + 4, ty - 4, RED);
+        } else {
+            g.fillRoundRect(bx, y, bw, bh, 7, rgb(g, PANEL));
+            g.drawRoundRect(bx, y, bw, bh, 7, rgb(g, _cur.dm ? LINE : (badgeColor(m.from) >> 1) & 0x7f7f7f));
+        }
         for (int l = 0; l < lines; l++) {
             memcpy(line, clean + starts[l], lens[l]);
             line[lens[l]] = 0;
-            text(g, line, bx + 8, y + 3 + l * LINE_H, mine ? 0xe8fff4 : TEXT);
+            text(g, line, bx + 8, y + 3 + l * LINE_H, TEXT);
         }
-        y -= 16;
-        const uint32_t metaColor = mine && m.status == MSG_FAILED ? RED : mine && m.status == MSG_DELIVERED ? ACCENT : DIM;
-        text(g, meta, mine ? WIDTH - 12 : 12, y, metaColor, &fonts::Font2,
-             mine ? lgfx::textdatum_t::top_right : lgfx::textdatum_t::top_left);
-        y -= 4;
+        if (group) {
+            // who and when, over the group's first bubble; on a channel the sender's badge beside it
+            char when[16] = "";
+            if (m.time)
+                _backend.clock(m.time, when, sizeof(when));
+            if (!mine && !_cur.dm) {
+                char sn[8] = "", ln[40] = "";
+                _backend.nodeName(m.from, sn, sizeof(sn), ln, sizeof(ln));
+                chip(g, 10, y, sn[0] ? sn : "?", badgeColor(m.from));
+                y -= 17;
+                char lc[40], meta[64];
+                ascii(ln[0] ? ln : sn[0] ? sn : "?", lc, sizeof(lc));
+                snprintf(meta, sizeof(meta), "%s  %s", lc, when);
+                text(g, meta, 10 + CHIP_W + 8, y + 1, DIM);
+            } else {
+                y -= 17;
+                text(g, when, mine ? WIDTH - 12 : 12, y + 1, DIM, &fonts::Font2,
+                     mine ? lgfx::textdatum_t::top_right : lgfx::textdatum_t::top_left);
+            }
+            if (newDay && m.time) {
+                char d[24];
+                _backend.day(m.time, d, sizeof(d));
+                y -= 19;
+                g.setFont(&fonts::Font2);
+                const int w = g.textWidth(d) + 16;
+                g.drawFastHLine(20, y + 9, WIDTH / 2 - w / 2 - 20, rgb(g, LINE));
+                g.drawFastHLine(WIDTH / 2 + w / 2, y + 9, WIDTH / 2 - w / 2 - 20, rgb(g, LINE));
+                text(g, d, WIDTH / 2, y + 1, DIM, &fonts::Font2, lgfx::textdatum_t::top_center);
+            }
+            y -= 4;
+        } else {
+            y -= 3;
+        }
     }
     g.clearClipRect();
     if (!n)

@@ -215,6 +215,52 @@ class FirmwareChats : public pagerui::ChatBackend
         return true;
     }
 
+    void day(uint32_t t, char *buf, size_t n) override
+    {
+        const uint32_t utc = getValidTime(RTCQualityDevice), local = getValidTime(RTCQualityDevice, true);
+        const int64_t offset = (int64_t)local - (int64_t)utc;
+        const time_t lt = (time_t)((int64_t)t + offset), ln = (time_t)local;
+        struct tm when, today;
+        gmtime_r(&lt, &when);
+        gmtime_r(&ln, &today);
+        const long days = (long)(ln / 86400) - (long)(lt / 86400);
+        if (local && days == 0)
+            snprintf(buf, n, "Today");
+        else if (local && days == 1)
+            snprintf(buf, n, "Yesterday");
+        else
+            strftime(buf, n, "%a, %b %d", &when);
+    }
+
+    int contacts(pagerui::Contact *out, int max) override
+    {
+        int count = 0;
+        const size_t total = nodeDB->getNumMeshNodes();
+        for (size_t i = 0; i < total && count < max; i++) {
+            const meshtastic_NodeInfoLite *node = nodeDB->getMeshNodeByIndex(i);
+            if (!node || node->num == nodeDB->getNodeNum() ||
+                (node->bitfield & (NODEINFO_BITFIELD_IS_IGNORED_MASK | NODEINFO_BITFIELD_IS_UNMESSAGABLE_MASK)))
+                continue;
+            pagerui::Contact &c = out[count++];
+            c.num = node->num;
+            snprintf(c.shortName, sizeof(c.shortName), "%s", node->short_name);
+            snprintf(c.longName, sizeof(c.longName), "%s", node->long_name);
+            c.favorite = (node->bitfield & NODEINFO_BITFIELD_IS_FAVORITE_MASK) != 0;
+            c.lastHeard = node->last_heard;
+        }
+        // favourites first, then the most recently heard
+        for (int i = 1; i < count; i++) {
+            const pagerui::Contact c = out[i];
+            int j = i - 1;
+            while (j >= 0 && (out[j].favorite < c.favorite || (out[j].favorite == c.favorite && out[j].lastHeard < c.lastHeard))) {
+                out[j + 1] = out[j];
+                j--;
+            }
+            out[j + 1] = c;
+        }
+        return count;
+    }
+
     bool nodeName(uint32_t num, char *sn, size_t sl, char *ln, size_t ll) override
     {
         sn[0] = ln[0] = 0;
