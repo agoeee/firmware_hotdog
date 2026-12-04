@@ -148,6 +148,7 @@ enum InfoId : int {
     INFO_DIAG_PSRAM,
     INFO_DIAG_STACK,
     INFO_DIAG_SAVES,
+    INFO_BT_NAME,
 };
 
 class SettingsBackend

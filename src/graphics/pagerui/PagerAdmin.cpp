@@ -134,6 +134,9 @@ class FirmwareSettings : public pagerui::SettingsBackend
         case pagerui::INFO_NODE_ID:
             snprintf(buf, n, "!%08x", (unsigned)nodeDB->getNodeNum());
             break;
+        case pagerui::INFO_BT_NAME: // what phones see; follows the short name
+            snprintf(buf, n, "%s", getDeviceName());
+            break;
         case pagerui::INFO_UPTIME: {
             const uint32_t s = millis() / 1000;
             if (s >= 86400)

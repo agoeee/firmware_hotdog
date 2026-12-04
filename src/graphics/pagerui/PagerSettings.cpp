@@ -350,6 +350,7 @@ const Field F_DISPLAY[] = {
 
 const Field F_BLUETOOTH[] = {
     F_BOOL("Enabled", config.bluetooth.enabled),
+    F_INFO("Name", INFO_BT_NAME).note("pick it in the Meshtastic app"),
     F_ENUM("Pairing", config.bluetooth.mode, C_PAIRING),
     F_INT("Fixed PIN", config.bluetooth.fixed_pin, 100000, 999999).when(btFixed).note("6 digits"),
 };
