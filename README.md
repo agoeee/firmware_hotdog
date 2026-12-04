@@ -1,3 +1,35 @@
+<!-- MESHDOG FORK NOTE: this section is for the agoeee/firmware_hotdog fork only.
+     Remove everything from here to "END MESHDOG FORK NOTE" before sending any change to meshtastic/firmware. -->
+
+# MeshDog
+
+**MeshDog** is an unofficial fork of the Meshtastic firmware that gives the LilyGo T-LoRa Pager its own full-screen interface, with a hot dog mascot (or a black mamba theme). It is not made or supported by the Meshtastic project; report MeshDog problems here, not to Meshtastic.
+
+It keeps everything Meshtastic does over the radio and works with the usual phone, web and command-line apps. On the pager itself it adds:
+
+- Chats: channels and direct messages, delivery status, history kept across restarts
+- Nodes: list, search, details, traceroute, position and info requests, favourite, mute, ignore, remove
+- Map: node positions, with offline tiles from the SD card (`/tiles/{z}/{x}/{y}.png` or `.jpg`)
+- Settings: the same settings the Meshtastic web client offers
+- Boot screen, screen transitions, signal bars and two themes
+
+## Getting it
+
+Every push to the `hotdog-ui` branch is built by GitHub Actions ("Build MeshDog"). Open the latest successful run and download the artifact.
+
+| File | When to use it | Flash at |
+| --- | --- | --- |
+| `firmware-tlora-pager-meshdog-<version>.factory.bin` | First install, or after erasing the flash | `0x0` |
+| `firmware-tlora-pager-meshdog-<version>.bin` | Updating a pager that already runs Meshtastic or MeshDog | `0x10000` |
+
+Flash with the [Meshtastic web flasher](https://flasher.meshtastic.org) (custom firmware) or `esptool.py`. To build it yourself: `pio run -e tlora-pager-meshdog`.
+
+## Licence
+
+GPL-3.0, the same as Meshtastic (see [LICENSE](LICENSE)). The original Meshtastic README follows.
+
+<!-- END MESHDOG FORK NOTE -->
+
 <div align="center" markdown="1">
 
 <img src=".github/meshtastic_logo.png" alt="Meshtastic Logo" width="80"/>
