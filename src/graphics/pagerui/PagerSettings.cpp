@@ -1205,7 +1205,7 @@ void Settings::activate(uint32_t now)
     }
 }
 
-void Settings::back(uint32_t now)
+void Settings::back()
 {
     if (_depth > 0) {
         _depth--;
@@ -1295,7 +1295,7 @@ bool Settings::input(Key k, char c, uint32_t now)
     } else if (k == Key::Back || k == Key::Cancel) {
         if (_depth == 0 && !changes())
             return false;
-        back(now);
+        back();
     }
     rebuild();
     return true;

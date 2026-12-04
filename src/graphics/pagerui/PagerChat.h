@@ -148,11 +148,11 @@ class Chats
   private:
     void listConversations();
     void title(const Conversation &c, char *buf, size_t n);
-    void drawList(lgfx::LGFXBase &g, uint32_t now);
+    void drawList(lgfx::LGFXBase &g);
     void drawChat(lgfx::LGFXBase &g, uint32_t now);
     void sendDraft(uint32_t now);
-    void drawPicker(lgfx::LGFXBase &g, uint32_t now);
-    bool pickerInput(Key k, char c, uint32_t now);
+    void drawPicker(lgfx::LGFXBase &g);
+    bool pickerInput(Key k, char c);
     void filterContacts();
 
     ChatStore &_store;
@@ -177,6 +177,7 @@ class Chats
     Conversation _cur{};
     int _scroll = 0; // messages hidden below the bottom, for reading back
     char _draft[TEXT_MAX + 1] = "";
+    int16_t _visible[ChatStore::CAP]; // the open conversation's messages, rebuilt each frame
 
     Notice _notice;
 };

@@ -200,7 +200,7 @@ class Settings
     void rebuild();
     const Field &field(int row) const;
     void activate(uint32_t now);
-    void back(uint32_t now);
+    void back();
     void push(int page, int chan);
     void startEdit(const Field &f);
     void commitEdit(uint32_t now);

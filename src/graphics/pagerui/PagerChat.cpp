@@ -450,7 +450,7 @@ bool Chats::input(Key k, char c, uint32_t now)
         return true;
     }
     if (_picking)
-        return pickerInput(k, c, now);
+        return pickerInput(k, c);
     if (k == Key::Next && _index < _convCount)
         _index++;
     else if (k == Key::Prev && _index > 0)
@@ -497,7 +497,7 @@ void Chats::filterContacts()
     keepVisible(_pTop, _pIndex, PICK_ROWS, _shownCount);
 }
 
-bool Chats::pickerInput(Key k, char c, uint32_t now)
+bool Chats::pickerInput(Key k, char c)
 {
     const size_t fl = strlen(_filter);
     if (k == Key::Char && c > ' ' && fl + 1 < sizeof(_filter)) {
@@ -548,10 +548,10 @@ uint32_t dayOf(uint32_t t)
 }
 } // namespace
 
-void Chats::drawList(lgfx::LGFXBase &g, uint32_t now)
+void Chats::drawList(lgfx::LGFXBase &g)
 {
     if (_picking) {
-        drawPicker(g, now);
+        drawPicker(g);
         return;
     }
     listConversations();
@@ -593,11 +593,8 @@ void Chats::drawList(lgfx::LGFXBase &g, uint32_t now)
         fit(g, tc, 120);
         const int unread = _store.unread(c);
         text(g, tc, 54, y + 1, unread || sel ? TEXT : DIM);
-        // the newest message, after the name
-        const ChatMsg *last = nullptr;
-        for (int k = _store.count() - 1; k >= 0 && !last; k--)
-            if (ChatStore::belongs(_store.at(k), c))
-                last = &_store.at(k);
+        // the newest message, after the name (listConversations noted where it is)
+        const ChatMsg *last = _convLast[i - 1] ? &_store.at((int)_convLast[i - 1] - 1) : nullptr;
         int right = WIDTH - 12;
         if (unread) {
             char b[8];
@@ -629,7 +626,7 @@ void Chats::drawList(lgfx::LGFXBase &g, uint32_t now)
     text(g, "press: open   backspace: back", WIDTH / 2, 190, ACCENT_DIM, &fonts::Font2, lgfx::textdatum_t::top_center);
 }
 
-void Chats::drawPicker(lgfx::LGFXBase &g, uint32_t now)
+void Chats::drawPicker(lgfx::LGFXBase &g)
 {
     text(g, "NEW MESSAGE", 8, 22, ACCENT);
     char f[40];
@@ -686,7 +683,7 @@ void Chats::drawChat(lgfx::LGFXBase &g, uint32_t now)
     _store.markRead(_cur); // anything arriving while it is open has been seen
 
     // Messages, newest at the bottom; _scroll hides the newest ones to read back
-    static int idx[ChatStore::CAP]; // static: 1.2 KB kept off the UI thread's stack
+    int16_t *idx = _visible;
     int n = 0;
     for (int i = 0; i < _store.count(); i++)
         if (ChatStore::belongs(_store.at(i), _cur))
@@ -819,7 +816,7 @@ void Chats::draw(lgfx::LGFXBase &g, uint32_t now)
     if (_inChat)
         drawChat(g, now);
     else
-        drawList(g, now);
+        drawList(g);
     _notice.draw(g, now, 160);
 }
 

@@ -78,7 +78,6 @@ class Nodes
     // For tests
     int shown() const { return _count; }
     uint32_t selectedNode() const { return _count ? _nums[_index] : 0; }
-    const char *filter() const { return _filter; }
     const char *notice() const { return _notice.text; }
 
   private:
