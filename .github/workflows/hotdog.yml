@@ -22,7 +22,20 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install platformio
-      - run: pio run -e tlora-pager-hotdog
+      - name: Build firmware
+        shell: bash
+        run: pio run -e tlora-pager-hotdog 2>&1 | tee build.log
+      # Repeat the errors as an annotation so they show on the run summary page
+      - name: Summarise build errors
+        if: failure()
+        shell: bash
+        run: |
+          [ -f build.log ] || exit 0
+          msg=$( { grep -E -A3 'error:|Error [0-9]|undefined reference' build.log | head -n 60; echo ---; tail -n 15 build.log; } )
+          msg=${msg//'%'/'%25'}
+          msg=${msg//$'\r'/'%0D'}
+          msg=${msg//$'\n'/'%0A'}
+          echo "::error title=Build errors::$msg"
       - uses: actions/upload-artifact@v4
         with:
           name: tlora-pager-hotdog
