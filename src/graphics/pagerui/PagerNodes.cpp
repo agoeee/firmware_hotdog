@@ -150,12 +150,7 @@ void Nodes::refresh(uint32_t now)
     for (int i = 0; i < _count; i++)
         if (_nums[i] == keep)
             _index = i;
-    if (_index < _top)
-        _top = _index;
-    if (_index >= _top + ROWS)
-        _top = _index - ROWS + 1;
-    if (_top > (_count > ROWS ? _count - ROWS : 0))
-        _top = _count > ROWS ? _count - ROWS : 0;
+    keepVisible(_top, _index, ROWS, _count);
 }
 
 // The detail page: facts about the node, then what can be done with it.
@@ -324,10 +319,7 @@ bool Nodes::input(Key k, char c, uint32_t now)
     } else if (k == Key::Back || k == Key::Cancel) {
         return false;
     }
-    if (_index < _top)
-        _top = _index;
-    if (_index >= _top + ROWS)
-        _top = _index - ROWS + 1;
+    keepVisible(_top, _index, ROWS);
     return true;
 }
 
@@ -410,10 +402,7 @@ void Nodes::drawDetail(lgfx::LGFXBase &g, uint32_t now)
     const int rows = detailRows(n, labels, values, 40, action);
     if (_dIndex >= rows)
         _dIndex = rows - 1;
-    if (_dIndex < _dTop)
-        _dTop = _dIndex;
-    if (_dIndex >= _dTop + ROWS)
-        _dTop = _dIndex - ROWS + 1;
+    keepVisible(_dTop, _dIndex, ROWS);
     for (int r = 0; r < ROWS && _dTop + r < rows; r++) {
         const int i = _dTop + r;
         const int y = LIST_Y + r * ROW_H;

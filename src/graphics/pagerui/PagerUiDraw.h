@@ -91,6 +91,18 @@ inline void deleteWord(char *s)
 }
 
 // A short message in an amber pill that times out after three seconds.
+// Scrolls a list so the selected row shows; with count, also so no blank rows show at the end.
+template <typename T> inline void keepVisible(T &top, int index, int rows, int count = -1)
+{
+    if (index < top)
+        top = (T)index;
+    if (index >= top + rows)
+        top = (T)(index - rows + 1);
+    const int last = count > rows ? count - rows : 0;
+    if (count >= 0 && top > last)
+        top = (T)last;
+}
+
 struct Notice {
     char text[80] = "";
     uint32_t at = 0;

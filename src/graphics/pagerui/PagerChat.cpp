@@ -443,10 +443,7 @@ bool Chats::input(Key k, char c, uint32_t now)
         openConversation(_conv[_index]);
     else if (k == Key::Back || k == Key::Cancel)
         return false;
-    if (_index < _top)
-        _top = _index;
-    if (_index >= _top + ROWS)
-        _top = _index - ROWS + 1;
+    keepVisible(_top, _index, ROWS);
     return true;
 }
 

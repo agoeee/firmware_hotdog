@@ -822,12 +822,7 @@ void Settings::rebuild()
         lv.index = _rowCount ? _rowCount - 1 : 0;
     if (lv.index < 0)
         lv.index = 0;
-    if (lv.index < lv.top)
-        lv.top = lv.index;
-    if (lv.index >= lv.top + ROWS)
-        lv.top = lv.index - ROWS + 1;
-    if (lv.top > (_rowCount > ROWS ? _rowCount - ROWS : 0))
-        lv.top = _rowCount > ROWS ? _rowCount - ROWS : 0;
+    keepVisible(lv.top, lv.index, ROWS, _rowCount);
 }
 
 const Field &Settings::field(int row) const
@@ -1274,10 +1269,7 @@ bool Settings::input(Key k, char c, uint32_t now)
             }
         } else if (k == Key::Back || k == Key::Cancel)
             _mode = Mode::Browse;
-        if (_pickIndex < _pickTop)
-            _pickTop = _pickIndex;
-        if (_pickIndex >= _pickTop + 7)
-            _pickTop = _pickIndex - 6;
+        keepVisible(_pickTop, _pickIndex, 7);
         return true;
     }
     if (_mode == Mode::Confirm) {
