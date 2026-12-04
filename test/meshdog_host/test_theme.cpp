@@ -66,7 +66,7 @@ int main()
     save("th_home.ppm");
     // switching back restores the hot dog palette
     setTheme(THEME_HOTDOG);
-    assert(ACCENT == 0x3dffa8 && strcmp(theme().name, "Hot dog") == 0);
+    assert(ACCENT == 0xffc53d && strcmp(theme().name, "Hot dog") == 0);
     setTheme(99);
     assert(themeId() == THEME_HOTDOG);
     // every frame of the mamba stays inside the screen

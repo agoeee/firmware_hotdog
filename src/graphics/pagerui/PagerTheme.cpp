@@ -8,8 +8,8 @@ namespace pagerui
 {
 
 // The palette every screen draws with: the hot dog's until setTheme() picks another
-uint32_t BG = 0x060a09, PANEL = 0x0b120e, LINE = 0x16241c, ACCENT = 0x3dffa8, ACCENT_DIM = 0x1f6f4e, TEXT = 0xb9d4c6,
-         DIM = 0x5f8074, AMBER = 0xe6b955, RED = 0xff6b5e;
+uint32_t BG = 0x0e0906, PANEL = 0x1b120b, LINE = 0x3a2617, ACCENT = 0xffc53d, ACCENT_DIM = 0x86621c, TEXT = 0xf6e6cc,
+         DIM = 0xa58a6c, AMBER = 0x9fe15a, RED = 0xff4f3c;
 
 namespace
 {
@@ -19,7 +19,8 @@ const char *const MAMBA_QUIPS[] = {"sssignal looking smooth", "stay low, stay co
                                    "hiss-teria on the mesh", "slide into my DMs"};
 
 const Theme THEMES[THEME_COUNT] = {
-    {"Hot dog", 0x060a09, 0x0b120e, 0x16241c, 0x3dffa8, 0x1f6f4e, 0xb9d4c6, 0x5f8074, 0xe6b955, 0xff6b5e, 0xffd628, false,
+    // A grill at night: charcoal brown, bun-cream text, mustard, relish green and ketchup red
+    {"Hot dog", 0x0e0906, 0x1b120b, 0x3a2617, 0xffc53d, 0x86621c, 0xf6e6cc, 0xa58a6c, 0x9fe15a, 0xff4f3c, 0xffd628, false,
      drawHotdog, HOTDOG_QUIPS, 5, "hot off the mesh!", "i'm running cold..."},
     // Night-club black and purple with gold, for a snake in shades
     {"Black mamba", 0x07050b, 0x120d1a, 0x241a31, 0xf5c542, 0x7d6322, 0xe2d8ec, 0x86779a, 0xff6fb5, 0xff5a5a, 0xf5c542, true,

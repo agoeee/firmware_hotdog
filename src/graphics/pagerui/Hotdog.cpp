@@ -14,7 +14,7 @@ void drawHotdog(lgfx::LGFXBase &g, int x, int ground, uint32_t ms, bool excited)
     const uint32_t mustard = g.color888(255, 214, 40);
     const uint32_t ink = g.color888(30, 16, 10);
     const uint32_t white = g.color888(255, 255, 255);
-    const uint32_t shoe = g.color888(61, 255, 168);
+    const uint32_t shoe = g.color888(255, 79, 60); // ketchup-red sneakers
 
     // Wrapped at 2*pi seconds (a whole number of every cycle below) so the motion stays smooth after days of uptime
     const float t = (ms % 6283) / 1000.0f;
