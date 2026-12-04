@@ -205,6 +205,10 @@ void setupNicheGraphics();
 #include "nicheGraphics.h"
 #endif
 
+#ifdef PAGER_UI
+#include "graphics/pagerui/PagerUi.h"
+#endif
+
 #if defined(HW_SPI1_DEVICE) && defined(ARCH_ESP32)
 #if defined(HAS_SDCARD) && defined(SDCARD_USE_SPI1)
 // Reuse FSCommon's SPI_HSPI instance to avoid double-initializing SPI2_HOST in arduino-esp32 3.x.
@@ -1142,6 +1146,11 @@ void setup()
 #ifdef MESHTASTIC_INCLUDE_NICHE_GRAPHICS
     // After modules are setup, so we can observe modules
     setupNicheGraphics();
+#endif
+
+#ifdef PAGER_UI
+    // After modules and input, and before the radio shares the SPI bus
+    setupPagerUi();
 #endif
 
 // Do this after service.init (because that clears error_code)

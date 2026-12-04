@@ -1,0 +1,323 @@
+#if defined(PAGER_UI)
+#include "PagerUiCore.h"
+#include "Hotdog.h"
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+namespace pagerui
+{
+namespace
+{
+constexpr uint32_t BG = 0x060a09, PANEL = 0x0b120e, LINE = 0x16241c, ACCENT = 0x3dffa8;
+constexpr uint32_t ACCENT_DIM = 0x1f6f4e, TEXT = 0xb9d4c6, DIM = 0x5f8074, AMBER = 0xe6b955;
+constexpr int CARDS = 3;
+const char *const TITLES[CARDS] = {"MESSAGES", "NODES", "SETTINGS"};
+const Screen TARGETS[CARDS] = {Screen::Messages, Screen::Nodes, Screen::Settings};
+
+uint32_t rgb(lgfx::LGFXBase &g, uint32_t hex)
+{
+    return g.color888((hex >> 16) & 0xFF, (hex >> 8) & 0xFF, hex & 0xFF);
+}
+
+void text(lgfx::LGFXBase &g, const char *s, int x, int y, uint32_t color, const lgfx::IFont *font = &fonts::Font2,
+          lgfx::textdatum_t datum = lgfx::textdatum_t::top_left)
+{
+    g.setFont(font);
+    g.setTextDatum(datum);
+    g.setTextColor(rgb(g, color));
+    g.drawString(s, x, y);
+}
+
+// Word-wraps into at most maxLines lines. Bytes outside ASCII show as '?' until the emoji step.
+void wrapped(lgfx::LGFXBase &g, const char *s, int x, int y, int w, int maxLines, uint32_t color)
+{
+    char clean[240];
+    size_t n = 0;
+    for (const unsigned char *p = (const unsigned char *)s; *p && n < sizeof(clean) - 1; p++) {
+        if (*p >= 0x80) {
+            if (*p >= 0xC0)
+                clean[n++] = '?';
+        } else {
+            clean[n++] = *p < 0x20 ? ' ' : (char)*p;
+        }
+    }
+    clean[n] = 0;
+    g.setFont(&fonts::Font2);
+    size_t start = 0;
+    for (int line = 0; line < maxLines && start < n; line++) {
+        char buf[240];
+        size_t len = 0, lastSpace = 0;
+        while (start + len < n) {
+            buf[len] = clean[start + len];
+            buf[len + 1] = 0;
+            if (g.textWidth(buf) > w)
+                break;
+            if (buf[len] == ' ')
+                lastSpace = len;
+            len++;
+        }
+        if (start + len < n && lastSpace)
+            len = lastSpace + 1;
+        if (!len)
+            break;
+        memcpy(buf, clean + start, len);
+        buf[len] = 0;
+        text(g, buf, x, y + line * 18, color);
+        start += len;
+    }
+}
+} // namespace
+
+void App::lock()
+{
+    _screen = Screen::Lock;
+    _slide = 0;
+}
+
+void App::open(Screen s)
+{
+    _screen = s;
+    if (s == Screen::Messages)
+        model.unread = 0;
+}
+
+void App::input(Key k, char c)
+{
+    if (k == Key::Button) {
+        if (_screen == Screen::Lock)
+            _screen = Screen::Home;
+        else
+            lock();
+        return;
+    }
+    if (_screen == Screen::Lock) {
+        // Only a wheel press unlocks (Enter is the same event): keys get pressed in pockets.
+        if (k == Key::Press)
+            _screen = Screen::Home;
+        else
+            _hintUntil = _now + 2500;
+        return;
+    }
+    if (_screen == Screen::Home) {
+        if (k == Key::Next || k == Key::Prev) {
+            const int d = k == Key::Next ? 1 : -1;
+            _index = (_index + d + CARDS) % CARDS;
+            _slide = -d;
+        } else if (k == Key::Press) {
+            open(TARGETS[_index]);
+        } else if (k == Key::Back) {
+            lock();
+        } else if (k == Key::Char) {
+            if (c == 'm')
+                open(Screen::Messages);
+            else if (c == 'n')
+                open(Screen::Nodes);
+            else if (c == 's')
+                open(Screen::Settings);
+            else if (c == 'l')
+                lock();
+        }
+        return;
+    }
+    if (k == Key::Back)
+        _screen = Screen::Home;
+}
+
+void App::tick(uint32_t nowMs)
+{
+    _now = nowMs;
+    if (nowMs - _lastStep >= 30) {
+        _lastStep = nowMs;
+        _slide *= 0.65f;
+        if (fabsf(_slide) < 0.02f)
+            _slide = 0;
+    }
+}
+
+bool App::animating() const
+{
+    return _screen == Screen::Lock || _slide != 0;
+}
+
+void App::draw(lgfx::LGFXBase &g)
+{
+    g.fillScreen(rgb(g, BG));
+    if (_screen == Screen::Lock)
+        drawLock(g);
+    else if (_screen == Screen::Home)
+        drawHome(g);
+    else
+        drawPage(g);
+    drawStatus(g, _screen != Screen::Lock);
+    if (model.pairingPin[0])
+        drawPairing(g);
+}
+
+void App::drawStatus(lgfx::LGFXBase &g, bool withClock)
+{
+    g.fillRect(0, 0, WIDTH, 17, rgb(g, PANEL));
+    g.drawFastHLine(0, 17, WIDTH, rgb(g, LINE));
+    char name[22];
+    snprintf(name, sizeof(name), "%.20s", model.name);
+    text(g, name, 6, 1, ACCENT);
+    if (model.unread && _screen != Screen::Lock) {
+        char b[16];
+        snprintf(b, sizeof(b), "%u new", (unsigned)model.unread);
+        g.setFont(&fonts::Font2);
+        const int x = 12 + g.textWidth(name);
+        const int w = g.textWidth(b) + 10;
+        g.fillRoundRect(x, 1, w, 15, 6, rgb(g, AMBER));
+        text(g, b, x + 5, 1, BG);
+    }
+    if (withClock)
+        text(g, model.clock, WIDTH / 2, 1, TEXT, &fonts::Font2, lgfx::textdatum_t::top_center);
+
+    char batt[12] = "--%";
+    if (model.battery >= 0)
+        snprintf(batt, sizeof(batt), "%s%d%%", model.charging ? "+" : "", model.battery);
+    const bool low = model.battery >= 0 && model.battery <= 15 && !model.charging;
+    text(g, batt, WIDTH - 6, 1, low ? AMBER : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+    text(g, "BT", WIDTH - 52, 1, model.btConnected ? ACCENT : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+    text(g, "GPS", WIDTH - 76, 1, model.gpsFix ? ACCENT : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+}
+
+void App::drawLock(lgfx::LGFXBase &g)
+{
+    const int ground = 170;
+    // moon and hills
+    g.fillCircle(404, 46, 15, rgb(g, TEXT));
+    g.fillCircle(398, 42, 13, rgb(g, BG));
+    for (int i = 0; i < 24; i++)
+        g.drawPixel((i * 97 + 31) % WIDTH, 22 + (i * 53) % 70, rgb(g, DIM));
+    const int hx[] = {-20, 90, 160, 240, 330, 400, 500};
+    const int hy[] = {170, 92, 134, 76, 142, 108, 160};
+    for (int i = 0; i < 6; i++) {
+        g.fillTriangle(hx[i], hy[i], hx[i + 1], hy[i + 1], hx[i], ground, rgb(g, PANEL));
+        g.fillTriangle(hx[i + 1], hy[i + 1], hx[i + 1], ground, hx[i], ground, rgb(g, PANEL));
+        g.drawLine(hx[i], hy[i], hx[i + 1], hy[i + 1], rgb(g, ACCENT_DIM));
+    }
+    g.drawFastHLine(0, ground, WIDTH, rgb(g, ACCENT_DIM));
+    for (int i = 0; i < 9; i++) {
+        const int x = WIDTH - (int)((_now / 18 + i * 60) % (WIDTH + 40));
+        g.drawFastHLine(x, ground - 2, 12, rgb(g, ACCENT_DIM));
+    }
+
+    const bool excited = model.unread > 0;
+    drawHotdog(g, 240, ground, _now, excited);
+
+    const char *say = nullptr;
+    static const char *const QUIPS[] = {"relish the signal", "i'm on a roll", "mustard the courage",
+                                        "frankly, all clear", "ketchup with me later"};
+    if (excited)
+        say = "hot off the mesh!";
+    else if (model.battery >= 0 && model.battery <= 15 && !model.charging)
+        say = "i'm running cold...";
+    else if ((_now / 4000) % 3 == 0)
+        say = QUIPS[(_now / 12000) % 5];
+    if (say) {
+        g.setFont(&fonts::Font2);
+        const int w = g.textWidth(say) + 16;
+        g.fillRoundRect(296, 74, w, 24, 8, rgb(g, TEXT));
+        g.fillTriangle(304, 96, 318, 96, 290, 108, rgb(g, TEXT));
+        text(g, say, 304, 78, BG);
+    }
+
+    g.fillRect(0, ground + 2, WIDTH, HEIGHT - ground - 2, rgb(g, BG));
+    text(g, model.clock, 8, 176, ACCENT, &fonts::Font4);
+    if (model.unread) {
+        char b[32];
+        snprintf(b, sizeof(b), "%u unread message%s", (unsigned)model.unread, model.unread == 1 ? "" : "s");
+        text(g, b, 140, 182, AMBER);
+    } else if (model.regionUnset) {
+        text(g, "set LoRa region in the app", 140, 182, AMBER);
+    }
+    text(g, model.date, WIDTH - 8, 182, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+    text(g, _now < _hintUntil ? "// press the wheel to unlock" : "// meshtastic", 8, 204, ACCENT_DIM);
+}
+
+void App::drawCard(lgfx::LGFXBase &g, int k)
+{
+    const float pos = k + _slide * -1.0f;
+    const float away = fminf(fabsf(pos), 2.0f);
+    const int cx = (int)lroundf(WIDTH / 2 + pos * 164);
+    const int w = (int)lroundf(150 - fminf(away, 1.0f) * 38);
+    const int h = (int)lroundf(118 - fminf(away, 1.0f) * 26);
+    const int idx = ((_index + k) % CARDS + CARDS) % CARDS;
+    const bool focus = k == 0 && fabsf(_slide) < 0.25f;
+    const int x = cx - w / 2, y = 101 - h / 2;
+
+    g.fillRect(x, y, w, h, rgb(g, focus ? PANEL : BG));
+    g.drawRect(x, y, w, h, rgb(g, focus ? ACCENT : LINE));
+    if (focus)
+        g.drawRect(x - 2, y - 2, w + 4, h + 4, rgb(g, ACCENT_DIM));
+    text(g, TITLES[idx], cx, y + 12, focus ? ACCENT : DIM, focus ? &fonts::Font4 : &fonts::Font2,
+         lgfx::textdatum_t::top_center);
+    if (!focus)
+        return;
+    char sub[32];
+    if (TARGETS[idx] == Screen::Messages) {
+        if (model.unread)
+            snprintf(sub, sizeof(sub), "%u unread", (unsigned)model.unread);
+        else
+            snprintf(sub, sizeof(sub), "up to date");
+    } else if (TARGETS[idx] == Screen::Nodes) {
+        snprintf(sub, sizeof(sub), "%u known", (unsigned)model.nodesTotal);
+    } else {
+        snprintf(sub, sizeof(sub), "device info");
+    }
+    text(g, sub, cx, y + h - 22, TEXT, &fonts::Font2, lgfx::textdatum_t::top_center);
+}
+
+void App::drawHome(lgfx::LGFXBase &g)
+{
+    drawCard(g, -1);
+    drawCard(g, 1);
+    drawCard(g, 0);
+    char foot[96];
+    snprintf(foot, sizeof(foot), "%s  //  %s  //  %u of %u nodes online", model.shortName, model.channel,
+             (unsigned)model.nodesOnline, (unsigned)model.nodesTotal);
+    text(g, foot, WIDTH / 2, 198, DIM, &fonts::Font2, lgfx::textdatum_t::top_center);
+}
+
+void App::drawPage(lgfx::LGFXBase &g)
+{
+    const char *title = _screen == Screen::Messages ? "MESSAGES" : _screen == Screen::Nodes ? "NODES" : "SETTINGS";
+    text(g, title, 8, 22, ACCENT);
+    g.drawFastHLine(0, 42, WIDTH, rgb(g, LINE));
+    char b[96];
+    if (_screen == Screen::Messages) {
+        if (model.lastText[0]) {
+            snprintf(b, sizeof(b), "latest, from %s", model.lastFrom);
+            text(g, b, 8, 52, DIM);
+            wrapped(g, model.lastText, 8, 74, WIDTH - 16, 4, TEXT);
+        } else {
+            text(g, "no messages since power on", 8, 52, TEXT);
+        }
+        text(g, "reply from the phone app for now: chats come next", 8, 182, ACCENT_DIM);
+    } else if (_screen == Screen::Nodes) {
+        snprintf(b, sizeof(b), "%u nodes known, %u online", (unsigned)model.nodesTotal, (unsigned)model.nodesOnline);
+        text(g, b, 8, 52, TEXT);
+        text(g, "the node list comes in a later step", 8, 182, ACCENT_DIM);
+    } else {
+        snprintf(b, sizeof(b), "name     %s (%s)", model.name, model.shortName);
+        text(g, b, 8, 52, TEXT);
+        snprintf(b, sizeof(b), "channel  %s", model.channel);
+        text(g, b, 8, 72, TEXT);
+        text(g, model.regionUnset ? "region   NOT SET" : "region   set", 8, 92, model.regionUnset ? AMBER : TEXT);
+        text(g, "change settings from the phone app for now", 8, 182, ACCENT_DIM);
+    }
+    text(g, "backspace: back", WIDTH / 2, 204, DIM, &fonts::Font2, lgfx::textdatum_t::top_center);
+}
+
+void App::drawPairing(lgfx::LGFXBase &g)
+{
+    g.fillRoundRect(110, 50, 260, 122, 8, rgb(g, PANEL));
+    g.drawRoundRect(110, 50, 260, 122, 8, rgb(g, ACCENT));
+    text(g, "Bluetooth pairing PIN", WIDTH / 2, 64, TEXT, &fonts::Font2, lgfx::textdatum_t::top_center);
+    text(g, model.pairingPin, WIDTH / 2, 98, ACCENT, &fonts::Font4, lgfx::textdatum_t::top_center);
+    text(g, "enter this on your phone", WIDTH / 2, 142, DIM, &fonts::Font2, lgfx::textdatum_t::top_center);
+}
+
+} // namespace pagerui
+#endif

@@ -1,0 +1,66 @@
+// Screens and navigation for the T-LoRa Pager UI. No Meshtastic or Arduino dependencies, so it also builds on a PC.
+#pragma once
+#include <LovyanGFX.hpp>
+#include <stdint.h>
+
+namespace pagerui
+{
+
+constexpr int WIDTH = 480;
+constexpr int HEIGHT = 222;
+
+// What the screens show; filled in by the firmware side.
+struct Model {
+    char name[40] = "Meshtastic";
+    char shortName[8] = "";
+    char channel[20] = "";
+    char clock[8] = "--:--";
+    char date[20] = "";
+    char pairingPin[8] = ""; // non-empty while a phone is pairing
+    char lastFrom[40] = "";
+    char lastText[240] = "";
+    int battery = -1; // percent, -1 unknown
+    bool charging = false;
+    bool gpsFix = false;
+    bool btConnected = false;
+    bool regionUnset = false;
+    uint16_t unread = 0;
+    uint16_t nodesOnline = 0;
+    uint16_t nodesTotal = 0;
+};
+
+enum class Key : uint8_t { Next, Prev, Press, Back, Char, Button };
+enum class Screen : uint8_t { Lock, Home, Messages, Nodes, Settings };
+
+class App
+{
+  public:
+    Model model;
+
+    void input(Key k, char c = 0);
+    void tick(uint32_t nowMs);
+    void draw(lgfx::LGFXBase &g);
+    void lock();
+
+    Screen screen() const { return _screen; }
+    int selected() const { return _index; }
+    bool animating() const;
+
+  private:
+    void open(Screen s);
+    void drawStatus(lgfx::LGFXBase &g, bool withClock);
+    void drawLock(lgfx::LGFXBase &g);
+    void drawHome(lgfx::LGFXBase &g);
+    void drawCard(lgfx::LGFXBase &g, int k);
+    void drawPage(lgfx::LGFXBase &g);
+    void drawPairing(lgfx::LGFXBase &g);
+
+    Screen _screen = Screen::Lock;
+    int _index = 0;
+    float _slide = 0;
+    uint32_t _now = 0;
+    uint32_t _lastStep = 0;
+    uint32_t _hintUntil = 0;
+};
+
+} // namespace pagerui

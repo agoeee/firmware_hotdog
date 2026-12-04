@@ -1,0 +1,275 @@
+// Connects the pager UI to Meshtastic: panel, wheel and keyboard, incoming texts, device status.
+#include "configuration.h"
+
+#if defined(PAGER_UI)
+#include "BluetoothStatus.h"
+#include "Channels.h"
+#include "GPSStatus.h"
+#include "MeshService.h"
+#include "NodeDB.h"
+#include "PagerUi.h"
+#include "PagerUiCore.h"
+#include "PowerFSM.h"
+#include "PowerStatus.h"
+#include "SPILock.h"
+#include "concurrency/OSThread.h"
+#include "gps/RTC.h"
+#include "input/InputBroker.h"
+#include "main.h"
+#include "mesh/Throttle.h"
+#include "modules/TextMessageModule.h"
+#include <LovyanGFX.hpp>
+#include <time.h>
+
+namespace
+{
+
+// Same panel settings as Meshtastic's own driver for this board (TFTDisplay.cpp).
+class PagerPanel : public lgfx::LGFX_Device
+{
+    lgfx::Panel_ST7796 _panel;
+    lgfx::Bus_SPI _bus;
+    lgfx::Light_PWM _light;
+
+  public:
+    PagerPanel()
+    {
+        auto bus = _bus.config();
+        bus.spi_host = ST7796_SPI_HOST;
+        bus.spi_mode = 0;
+        bus.freq_write = SPI_FREQUENCY;
+        bus.freq_read = SPI_READ_FREQUENCY;
+        bus.spi_3wire = false;
+        bus.use_lock = true;
+        bus.dma_channel = SPI_DMA_CH_AUTO;
+        bus.pin_sclk = ST7796_SCK;
+        bus.pin_mosi = ST7796_SDA;
+        bus.pin_miso = ST7796_MISO;
+        bus.pin_dc = ST7796_RS;
+        _bus.config(bus);
+        _panel.setBus(&_bus);
+
+        auto panel = _panel.config();
+        panel.pin_cs = ST7796_CS;
+        panel.pin_rst = ST7796_RESET;
+        panel.pin_busy = ST7796_BUSY;
+        panel.panel_width = TFT_WIDTH;
+        panel.panel_height = TFT_HEIGHT;
+        panel.offset_x = TFT_OFFSET_X;
+        panel.offset_y = TFT_OFFSET_Y;
+        panel.offset_rotation = TFT_OFFSET_ROTATION;
+        panel.readable = true;
+        panel.invert = true;
+        panel.rgb_order = false;
+        panel.bus_shared = true;
+        _panel.config(panel);
+
+        auto light = _light.config();
+        light.pin_bl = ST7796_BL;
+        light.invert = false;
+        light.freq = 44100;
+        light.pwm_channel = 7;
+        _light.config(light);
+        _panel.setLight(&_light);
+        setPanel(&_panel);
+    }
+};
+
+class PagerUiThread : public concurrency::OSThread
+{
+  public:
+    PagerUiThread() : concurrency::OSThread("PagerUi"), _canvas(&_panel)
+    {
+        {
+            concurrency::LockGuard guard(spiLock);
+            _panel.init();
+            _panel.setRotation(0); // the panel's offset_rotation already gives landscape
+            _panel.setBrightness(0);
+            _panel.fillScreen(0);
+        }
+        _canvas.setPsram(true);
+        _canvas.setColorDepth(16);
+        if (!_canvas.createSprite(pagerui::WIDTH, pagerui::HEIGHT))
+            LOG_ERROR("PagerUi: no memory for the screen buffer");
+        _lastActivity = millis();
+        if (inputBroker)
+            _inputObserver.observe(inputBroker);
+        if (textMessageModule)
+            _textObserver.observe(textMessageModule);
+    }
+
+  protected:
+    int32_t runOnce() override
+    {
+        const uint32_t now = millis();
+        const uint32_t timeoutMs = (config.display.screen_on_secs ? config.display.screen_on_secs : 60) * 1000UL;
+        if (_awake && !_app.model.pairingPin[0] && Throttle::hasElapsed(_lastActivity, timeoutMs))
+            sleepScreen();
+
+        // Status changes rarely; once a second is enough, and also catches pairing while dark.
+        if (!_refreshedAt || Throttle::hasElapsed(_refreshedAt, 1000)) {
+            _refreshedAt = now;
+            refreshModel();
+            _dirty = true;
+        }
+        if (!_awake)
+            return 200;
+
+        _app.tick(now);
+        if (_dirty || _app.animating()) {
+            _dirty = false;
+            _app.draw(_canvas);
+            concurrency::LockGuard guard(spiLock); // the radio and SD card share this bus
+            _canvas.pushSprite(0, 0);
+            if (!_lit) {
+                _panel.setBrightness(BRIGHTNESS_DEFAULT);
+                _lit = true;
+            }
+        }
+        if (!_app.animating())
+            return 100;
+        return _app.screen() == pagerui::Screen::Lock ? 80 : 30;
+    }
+
+  private:
+    void wake()
+    {
+        _lastActivity = millis();
+        if (!_awake) {
+            _awake = true;
+            _dirty = true;
+        }
+        setIntervalFromNow(0);
+        runASAP = true;
+    }
+
+    void sleepScreen()
+    {
+        _awake = false;
+        _lit = false;
+        _app.lock();
+        concurrency::LockGuard guard(spiLock);
+        _panel.setBrightness(0);
+    }
+
+    void refreshModel()
+    {
+        auto &m = _app.model;
+        snprintf(m.name, sizeof(m.name), "%s", owner.long_name);
+        snprintf(m.shortName, sizeof(m.shortName), "%s", owner.short_name);
+        snprintf(m.channel, sizeof(m.channel), "%s", channels.getName(channels.getPrimaryIndex()));
+        m.nodesTotal = nodeDB->getNumMeshNodes();
+        m.nodesOnline = nodeDB->getNumOnlineMeshNodes();
+        m.regionUnset = config.lora.region == meshtastic_Config_LoRaConfig_RegionCode_UNSET;
+        if (powerStatus) {
+            m.battery = powerStatus->getHasBattery() ? powerStatus->getBatteryChargePercent() : -1;
+            m.charging = powerStatus->getIsCharging();
+        }
+        m.gpsFix = gpsStatus && gpsStatus->getHasLock();
+
+        const uint32_t local = getValidTime(RTCQualityDevice, true);
+        if (local) {
+            const time_t t = local;
+            struct tm parts;
+            gmtime_r(&t, &parts);
+            if (config.display.use_12h_clock) {
+                const int h = parts.tm_hour % 12;
+                snprintf(m.clock, sizeof(m.clock), "%d:%02d", h ? h : 12, parts.tm_min);
+            } else {
+                snprintf(m.clock, sizeof(m.clock), "%02d:%02d", parts.tm_hour, parts.tm_min);
+            }
+            strftime(m.date, sizeof(m.date), "%a, %b %d", &parts);
+        }
+
+        using State = meshtastic::BluetoothStatus::ConnectionState;
+        const State state = bluetoothStatus ? bluetoothStatus->getConnectionState() : State::DISCONNECTED;
+        m.btConnected = state == State::CONNECTED;
+        if (state == State::PAIRING) {
+            snprintf(m.pairingPin, sizeof(m.pairingPin), "%s", bluetoothStatus->getPasskey().c_str());
+            wake();
+        } else {
+            m.pairingPin[0] = 0;
+        }
+    }
+
+    int onInput(const InputEvent *e)
+    {
+        const bool wheel = e->source && strcmp(e->source, "RotaryEncoder") == 0;
+        const bool wasAwake = _awake;
+        wake();
+        if (!wasAwake)
+            return 0; // the first touch only lights the screen
+
+        using pagerui::Key;
+        switch (e->inputEvent) {
+        // Meshtastic's pager defaults report wheel turns as USER_PRESS / ALT_PRESS; BOOT also sends USER_PRESS.
+        case INPUT_BROKER_USER_PRESS:
+            _app.input(wheel ? Key::Next : Key::Button);
+            break;
+        case INPUT_BROKER_ALT_PRESS:
+            _app.input(Key::Prev);
+            break;
+        case INPUT_BROKER_DOWN:
+        case INPUT_BROKER_RIGHT:
+            _app.input(Key::Next);
+            break;
+        case INPUT_BROKER_UP:
+        case INPUT_BROKER_LEFT:
+            _app.input(Key::Prev);
+            break;
+        case INPUT_BROKER_SELECT:
+            _app.input(Key::Press);
+            break;
+        case INPUT_BROKER_BACK:
+        case INPUT_BROKER_CANCEL:
+            _app.input(Key::Back);
+            break;
+        default:
+            if (e->kbchar >= 0x20 && e->kbchar < 0x7F)
+                _app.input(Key::Char, (char)e->kbchar);
+            break;
+        }
+        _dirty = true;
+        return 0;
+    }
+
+    int onText(const meshtastic_MeshPacket *p)
+    {
+        if (isFromUs(p) || p->decoded.emoji)
+            return 0;
+        auto &m = _app.model;
+        const meshtastic_NodeInfoLite *node = nodeDB->getMeshNode(p->from);
+        if (node && node->long_name[0])
+            snprintf(m.lastFrom, sizeof(m.lastFrom), "%s", node->long_name);
+        else
+            snprintf(m.lastFrom, sizeof(m.lastFrom), "!%08x", (unsigned)p->from);
+        snprintf(m.lastText, sizeof(m.lastText), "%.*s", (int)p->decoded.payload.size, (const char *)p->decoded.payload.bytes);
+        if (_app.screen() != pagerui::Screen::Messages)
+            m.unread++;
+        if (!isMutedForPacket(*p))
+            wake();
+        _dirty = true;
+        return 0;
+    }
+
+    PagerPanel _panel;
+    lgfx::LGFX_Sprite _canvas;
+    pagerui::App _app;
+    CallbackObserver<PagerUiThread, const InputEvent *> _inputObserver{this, &PagerUiThread::onInput};
+    CallbackObserver<PagerUiThread, const meshtastic_MeshPacket *> _textObserver{this, &PagerUiThread::onText};
+    uint32_t _lastActivity = 0;
+    uint32_t _refreshedAt = 0;
+    bool _awake = true;
+    bool _lit = false;
+    bool _dirty = true;
+};
+
+PagerUiThread *pagerUiThread;
+
+} // namespace
+
+void setupPagerUi()
+{
+    pagerUiThread = new PagerUiThread();
+}
+#endif
