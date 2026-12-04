@@ -366,7 +366,7 @@ void pagerLoadTheme()
     uint8_t b[2] = {0, 0};
     {
         concurrency::LockGuard g(spiLock);
-        File f = FSCom.open(UI_FILE, FILE_O_READ);
+        File f = FSCom.exists(UI_FILE) ? FSCom.open(UI_FILE, FILE_O_READ) : File();
         if (f) {
             f.read(b, sizeof(b));
             f.close();

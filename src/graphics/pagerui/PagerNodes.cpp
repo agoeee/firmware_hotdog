@@ -315,6 +315,9 @@ bool Nodes::input(Key k, char c, uint32_t now)
             _index = _top = 0;
             refresh(now);
         }
+    } else if (k == Key::DeleteWord) {
+        deleteWord(_filter);
+        refresh(now);
     } else if (k == Key::Back && _filter[0]) {
         _filter[strlen(_filter) - 1] = 0;
         refresh(now);

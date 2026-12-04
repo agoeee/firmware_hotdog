@@ -17,6 +17,9 @@
 #include "main.h"
 #include "modules/StatusLEDModule.h"
 #include "sleep.h"
+#ifdef PAGER_UI
+#include "graphics/pagerui/PagerUi.h"
+#endif
 #include "target_specific.h"
 
 #ifdef ARCH_ESP32
@@ -276,6 +279,9 @@ void doDeepSleep(uint32_t msecToWake, bool skipPreflight = false, bool skipSaveN
     powerMon->setState(meshtastic_PowerMon_State_CPU_DeepSleep);
     if (screen)
         screen->doDeepSleep(); // datasheet says this will draw only 10ua
+#ifdef PAGER_UI
+    pagerUiDeepSleep(); // also on the timed-wake path above that skips notifyDeepSleep
+#endif
 
     if (!skipSaveNodeDb) {
         nodeDB->saveToDisk();

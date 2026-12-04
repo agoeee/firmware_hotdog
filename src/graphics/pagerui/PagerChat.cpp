@@ -325,6 +325,8 @@ bool Chats::input(Key k, char c, uint32_t now)
                 _notice.say("200 bytes at most", now);
         } else if (k == Key::Press) {
             sendDraft(now);
+        } else if (k == Key::DeleteWord) {
+            deleteWord(_draft);
         } else if (k == Key::Back && _draft[0]) {
             size_t n = strlen(_draft);
             while (n > 0 && ((unsigned char)_draft[n - 1] & 0xC0) == 0x80)

@@ -1242,6 +1242,8 @@ bool Settings::input(Key k, char c, uint32_t now)
             _mode = Mode::Browse;
         } else if (k == Key::Back) {
             dropChar(_edit);
+        } else if (k == Key::DeleteWord) {
+            deleteWord(_edit);
         } else if (k == Key::Char) {
             const size_t len = strlen(_edit);
             const size_t max = f.kind == FK::Text ? (size_t)f.hi : 20;

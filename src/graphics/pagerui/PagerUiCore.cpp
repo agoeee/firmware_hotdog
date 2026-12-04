@@ -183,6 +183,8 @@ void App::input(Key k, char c)
             begin(chats->depth() > depth ? Trans::Forward : Trans::Back);
         return;
     }
+    if (k == Key::DeleteWord)
+        return; // only means something while typing
     if (k == Key::Cancel)
         k = Key::Back;
     if (k == Key::Button) {

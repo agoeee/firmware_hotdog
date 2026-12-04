@@ -38,7 +38,7 @@ namespace
 // Same panel settings as Meshtastic's own driver for this board (TFTDisplay.cpp).
 class PagerPanel : public lgfx::LGFX_Device
 {
-    lgfx::Panel_ST7796 _panel;
+    lgfx::Panel_ST7796 _panelInstance;
     lgfx::Bus_SPI _bus;
     lgfx::Light_PWM _light;
 
@@ -58,9 +58,9 @@ class PagerPanel : public lgfx::LGFX_Device
         bus.pin_miso = ST7796_MISO;
         bus.pin_dc = ST7796_RS;
         _bus.config(bus);
-        _panel.setBus(&_bus);
+        _panelInstance.setBus(&_bus);
 
-        auto panel = _panel.config();
+        auto panel = _panelInstance.config();
         panel.pin_cs = ST7796_CS;
         panel.pin_rst = ST7796_RESET;
         panel.pin_busy = ST7796_BUSY;
@@ -73,7 +73,7 @@ class PagerPanel : public lgfx::LGFX_Device
         panel.invert = true;
         panel.rgb_order = false;
         panel.bus_shared = true;
-        _panel.config(panel);
+        _panelInstance.config(panel);
 
         auto light = _light.config();
         light.pin_bl = ST7796_BL;
@@ -81,8 +81,8 @@ class PagerPanel : public lgfx::LGFX_Device
         light.freq = 44100;
         light.pwm_channel = 7;
         _light.config(light);
-        _panel.setLight(&_light);
-        setPanel(&_panel);
+        _panelInstance.setLight(&_light);
+        setPanel(&_panelInstance);
     }
 };
 
@@ -169,6 +169,7 @@ class PagerUiThread : public concurrency::OSThread
             _textObserver.observe(textMessageModule);
         _sleepObserver.observe(&notifyDeepSleep);
         _rebootObserver.observe(&notifyReboot);
+        _lightSleepObserver.observe(&notifyLightSleep);
     }
 
   protected:
@@ -178,7 +179,8 @@ class PagerUiThread : public concurrency::OSThread
             return 1000;
         const uint32_t now = millis();
         // Clamped, so an "always on" setting does not overflow into a short timeout
-        const uint32_t timeoutMs = Default::getConfiguredOrDefaultMs(config.display.screen_on_secs, default_screen_on_secs);
+        // (and 10 minutes when unset, whatever the role: routers default to 1 s for screens nobody watches)
+        const uint32_t timeoutMs = Default::getConfiguredOrDefaultMs(config.display.screen_on_secs, 10 * 60);
         if (_awake && !_app.model.pairingPin[0] && Throttle::hasElapsed(_lastActivity, timeoutMs))
             sleepScreen();
 
@@ -194,7 +196,7 @@ class PagerUiThread : public concurrency::OSThread
             _dirty = true;
         }
         if (!_awake)
-            return 200;
+            return 1000; // a wake runs the thread at once, so dark it only needs to tick over
 
         _app.tick(now);
         if (pagerui::themeId() != _theme) { // a new look: every pixel changes, so send the next frame whole
@@ -217,9 +219,9 @@ class PagerUiThread : public concurrency::OSThread
         if (!_app.animating())
             return 100;
         if (_app.transitioning())
-            return 10; // as fast as the panel takes frames
-        if (_app.screen() == pagerui::Screen::Lock)
-            return 80;
+            return 10;                              // as fast as the panel takes frames
+        if (_app.screen() == pagerui::Screen::Lock) // lively for a while, then a calmer pace to save power
+            return Throttle::isWithinTimespanMs(_lastActivity, 20000) ? 80 : 200;
         // Home slides its cards; elsewhere only a cursor blinks or a notice times out
         return _app.screen() == pagerui::Screen::Home ? 30 : 250;
     }
@@ -260,6 +262,9 @@ class PagerUiThread : public concurrency::OSThread
         const uint16_t *frame = (const uint16_t *)_canvas.getBuffer();
         if (!frame)
             return;
+        const bool whole = _shown && (_fullFrame || _app.transitioning());
+        if (whole) // copy before taking the bus, so the radio waits only for the transfer itself
+            memcpy(_shown, frame, pagerui::WIDTH * pagerui::HEIGHT * sizeof(uint16_t));
         concurrency::LockGuard guard(spiLock);
         const uint32_t t0 = micros();
         struct BusTimer { // counts how long this push holds the shared bus
@@ -269,12 +274,12 @@ class PagerUiThread : public concurrency::OSThread
         } busTimer{_win, t0};
         if (_panelAsleep) {
             _panel.wakeup();
+            delay(5); // the controller needs 5 ms after sleep out before it takes pixels
             _panelAsleep = false;
         }
-        if (_shown && (_fullFrame || _app.transitioning())) {
+        if (whole) {
             // Whole frames change during an animation: one transfer beats many small ones
             _canvas.pushSprite(0, 0);
-            memcpy(_shown, frame, pagerui::WIDTH * pagerui::HEIGHT * sizeof(uint16_t));
             _fullFrame = false;
             _win.bytes += pagerui::WIDTH * pagerui::HEIGHT * 2;
         } else if (_shown) {
@@ -311,12 +316,24 @@ class PagerUiThread : public concurrency::OSThread
         _lit = false;
     }
 
+    // Power saving can put the chip into light sleep: go dark first rather than freeze lit
+    int onLightSleep(void *)
+    {
+        if (_awake)
+            sleepScreen();
+        return 0;
+    }
+
     int onReboot(void *)
     {
         pagerChatFlush();
         return 0;
     }
 
+  public:
+    void powerOff() { onDeepSleep(nullptr); }
+
+  private:
     int onDeepSleep(void *)
     {
         pagerChatFlush();
@@ -332,6 +349,7 @@ class PagerUiThread : public concurrency::OSThread
         if (!_awake) {
             _awake = true;
             _dirty = true;
+            _fullFrame = true; // what the panel kept through sleep is not to be trusted
         }
         setIntervalFromNow(0);
         runASAP = true;
@@ -379,7 +397,8 @@ class PagerUiThread : public concurrency::OSThread
         const State state = bluetoothStatus ? bluetoothStatus->getConnectionState() : State::DISCONNECTED;
         m.btConnected = state == State::CONNECTED;
         if (state == State::PAIRING) {
-            snprintf(m.pairingPin, sizeof(m.pairingPin), "%s", bluetoothStatus->getPasskey().c_str());
+            const std::string pin = bluetoothStatus->getPasskey();
+            snprintf(m.pairingPin, sizeof(m.pairingPin), "%06ld", strtol(pin.c_str(), nullptr, 10)); // keep leading zeros
             wake();
         } else {
             m.pairingPin[0] = 0;
@@ -423,7 +442,9 @@ class PagerUiThread : public concurrency::OSThread
             _app.input(Key::Cancel);
             break;
         default:
-            if (e->kbchar >= 0x20 && e->kbchar < 0x7F)
+            if (e->kbchar == INPUT_BROKER_MSG_DELETE_WORD) // Backspace held: the keyboard sends this instead
+                _app.input(Key::DeleteWord);
+            else if (e->kbchar >= 0x20 && e->kbchar < 0x7F)
                 _app.input(Key::Char, (char)e->kbchar);
             break;
         }
@@ -456,6 +477,7 @@ class PagerUiThread : public concurrency::OSThread
     uint16_t *_shown = nullptr;
     CallbackObserver<PagerUiThread, void *> _sleepObserver{this, &PagerUiThread::onDeepSleep};
     CallbackObserver<PagerUiThread, void *> _rebootObserver{this, &PagerUiThread::onReboot};
+    CallbackObserver<PagerUiThread, void *> _lightSleepObserver{this, &PagerUiThread::onLightSleep};
     uint32_t _chatVersion = 0;
     CallbackObserver<PagerUiThread, const InputEvent *> _inputObserver{this, &PagerUiThread::onInput};
     CallbackObserver<PagerUiThread, const meshtastic_MeshPacket *> _textObserver{this, &PagerUiThread::onText};
@@ -486,6 +508,12 @@ void showPagerBootStatus(const char *status)
     concurrency::LockGuard guard(spiLock);
     sharedCanvas->pushSprite(0, 0);
     sharedPanel->setBrightness(BRIGHTNESS_DEFAULT);
+}
+
+void pagerUiDeepSleep()
+{
+    if (pagerUiThread)
+        pagerUiThread->powerOff();
 }
 
 void setupPagerUi()

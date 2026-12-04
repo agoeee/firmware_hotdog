@@ -5,6 +5,8 @@
 void setupPagerUi();
 // Draws the boot screen with a status line; safe to call repeatedly until setupPagerUi().
 void showPagerBootStatus(const char *status);
+// Flushes chat history and darkens the panel; for sleep paths that skip notifyDeepSleep.
+void pagerUiDeepSleep();
 
 // The UI's own measurements over the last second, for the Diagnostics page
 struct PagerStats {

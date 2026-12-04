@@ -80,6 +80,16 @@ inline uint32_t badgeColor(uint32_t num)
     return colors[(num * 2654435761U) >> 29];
 }
 
+// Deletes the last word of s, and any spaces after it (what holding Backspace does).
+inline void deleteWord(char *s)
+{
+    size_t n = strlen(s);
+    while (n && s[n - 1] == ' ')
+        s[--n] = 0;
+    while (n && s[n - 1] != ' ')
+        s[--n] = 0;
+}
+
 // A short message in an amber pill that times out after three seconds.
 struct Notice {
     char text[80] = "";

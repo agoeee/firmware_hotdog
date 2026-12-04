@@ -35,7 +35,7 @@ struct Model {
     uint16_t nodesTotal = 0;
 };
 
-enum class Key : uint8_t { Next, Prev, Press, Back, Char, Button, Cancel };
+enum class Key : uint8_t { Next, Prev, Press, Back, Char, Button, Cancel, DeleteWord }; // DeleteWord: Backspace held
 class Settings;
 class Nodes;
 class Chats;
