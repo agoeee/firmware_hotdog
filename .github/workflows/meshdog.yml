@@ -45,7 +45,7 @@ jobs:
       - name: Size report
         shell: bash
         run: |
-          map=.pio/build/tlora-pager-meshdog/output.map
+          map=.pio/build/output.map # the linker writes it to the build root
           [ -f "$map" ] || exit 0
           python3 bin/analyze_map.py --map "$map" --top 45 > size.txt || exit 0
           grep -E 'pagerui|graphics/|input/|modules/' size.txt | head -n 60 > mine.txt || true
