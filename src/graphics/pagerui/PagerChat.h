@@ -78,9 +78,14 @@ class ChatStore
     // Journal: the messages added or changed since the last save, as records to append to a log, so a
     // save costs a few hundred bytes instead of the whole history. Replaying the log over the saved
     // history gives the store back. A cut-off last record (power lost mid-write) is ignored.
-    size_t unsavedSize() const; // bytes journal() would write
+    // Each full save starts a new generation; a journal from an older one (a full save finished but the old
+    // journal could not be removed) is ignored rather than replayed over newer history.
+    void nextGeneration() { _gen++; }
+    static constexpr size_t JOURNAL_HEADER = 5;
+    void journalHeader(uint8_t *buf) const; // starts every journal file
+    size_t unsavedSize() const;              // bytes journal() would write
     size_t journal(uint8_t *buf, size_t n) const;
-    size_t replay(const uint8_t *buf, size_t n); // returns the bytes it could use
+    size_t replay(const uint8_t *buf, size_t n); // a whole journal file; returns the bytes it could use
     void markSaved(); // after journal() or serialize() reached flash
 
   private:
@@ -88,6 +93,7 @@ class ChatStore
     ChatMsg *_m;
     int _head = 0, _count = 0;
     uint32_t _version = 1;
+    uint32_t _gen = 0;
 };
 
 class ChatBackend

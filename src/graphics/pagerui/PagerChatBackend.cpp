@@ -317,33 +317,41 @@ uint32_t saves = 0;
 // Everything, replacing the history file; then the journal is no longer needed.
 bool saveAll()
 {
+    store->nextGeneration(); // any journal left behind no longer applies
     const size_t n = store->serialize(saveBuffer, store->serializedMax());
     if (!n)
         return false;
     SafeFile f(HISTORY_FILE, true); // the old file stays until the new one is complete
     f.write(saveBuffer, n);
-    if (!f.close())
+    if (!f.close()) {
+        journalSize = JOURNAL_MAX + 1; // try a whole save again next time
         return false;
+    }
     concurrency::LockGuard g(spiLock);
-    if (FSCom.exists(JOURNAL_FILE))
-        FSCom.remove(JOURNAL_FILE);
-    journalSize = 0;
+    // Appends must start a fresh journal; if the old one will not go, keep saving whole
+    journalSize = !FSCom.exists(JOURNAL_FILE) || FSCom.remove(JOURNAL_FILE) ? 0 : JOURNAL_MAX + 1;
     return true;
 }
 
 // Only what changed, appended to the journal.
 bool saveChanges()
 {
-    const size_t n = store->journal(saveBuffer, store->serializedMax());
-    if (!n)
+    size_t n = 0;
+    if (journalSize == 0) { // a new journal starts with the history's generation
+        store->journalHeader(saveBuffer);
+        n = pagerui::ChatStore::JOURNAL_HEADER;
+    }
+    const size_t changes = store->journal(saveBuffer + n, store->serializedMax() - n);
+    if (!changes)
         return true;
+    n += changes;
     concurrency::LockGuard g(spiLock);
     File f = FSCom.open(JOURNAL_FILE, "a");
-    if (!f)
-        return false;
-    const size_t wrote = f.write(saveBuffer, n);
-    f.close();
-    journalSize += wrote;
+    const size_t wrote = f ? f.write(saveBuffer, n) : 0;
+    if (f)
+        f.close();
+    // A short write leaves a cut-off record that would hide every later one: save whole next time
+    journalSize = wrote == n ? journalSize + n : JOURNAL_MAX + 1;
     return wrote == n;
 }
 

@@ -12,7 +12,7 @@ namespace
 constexpr int ROWS = 7, ROW_H = 20, LIST_Y = 46;
 constexpr int COMPOSE_Y = 186, BUBBLE_W = 330, LINE_H = 16;
 constexpr uint32_t MAGIC = 0x4D444348; // "MDCH"
-constexpr uint8_t VERSION = 1;
+constexpr uint8_t VERSION = 2; // 1 had no generation
 constexpr size_t HEADER = 4 * 4 + 5; // a message's fixed fields
 
 // Splits s into lines that fit width w. Returns the number of lines, each as offset and length.
@@ -143,7 +143,7 @@ void ChatStore::markRead(const Conversation &c)
 
 size_t ChatStore::serializedMax() const
 {
-    return 9 + (size_t)CAP * (HEADER + sizeof(ChatMsg::text));
+    return 13 + (size_t)CAP * (HEADER + sizeof(ChatMsg::text));
 }
 
 namespace
@@ -190,12 +190,13 @@ size_t getRecord(const uint8_t *buf, size_t n, ChatMsg &m)
     return HEADER + m.len;
 }
 
-constexpr uint8_t RECORD_MARK = 0xA5; // starts each journal record
+constexpr uint8_t RECORD_MARK = 0xA5;  // starts each journal record
+constexpr uint8_t JOURNAL_MARK = 0x5A; // starts the journal file, followed by the generation
 } // namespace
 
 size_t ChatStore::serialize(uint8_t *buf, size_t n) const
 {
-    if (n < 9)
+    if (n < 13)
         return 0;
     size_t o = 0;
     memcpy(buf + o, &MAGIC, 4);
@@ -203,6 +204,8 @@ size_t ChatStore::serialize(uint8_t *buf, size_t n) const
     buf[o++] = VERSION;
     const uint32_t c = (uint32_t)_count;
     memcpy(buf + o, &c, 4);
+    o += 4;
+    memcpy(buf + o, &_gen, 4);
     o += 4;
     for (int i = 0; i < _count; i++) {
         const ChatMsg &m = at(i);
@@ -221,9 +224,16 @@ bool ChatStore::deserialize(const uint8_t *buf, size_t n)
         return false;
     memcpy(&magic, buf, 4);
     memcpy(&c, buf + 5, 4);
-    if (magic != MAGIC || buf[4] != VERSION || c > (uint32_t)CAP)
+    if (magic != MAGIC || (buf[4] != 1 && buf[4] != VERSION) || c > (uint32_t)CAP)
         return false;
     size_t o = 9;
+    _gen = 0;
+    if (buf[4] >= 2) {
+        if (n < 13)
+            return false;
+        memcpy(&_gen, buf + 9, 4);
+        o = 13;
+    }
     _head = _count = 0;
     for (uint32_t i = 0; i < c; i++) {
         ChatMsg m;
@@ -247,6 +257,12 @@ ChatMsg *ChatStore::same(const ChatMsg &m)
             return &s;
     }
     return nullptr;
+}
+
+void ChatStore::journalHeader(uint8_t *buf) const
+{
+    buf[0] = JOURNAL_MARK;
+    memcpy(buf + 1, &_gen, 4);
 }
 
 size_t ChatStore::unsavedSize() const
@@ -276,7 +292,13 @@ size_t ChatStore::journal(uint8_t *buf, size_t n) const
 
 size_t ChatStore::replay(const uint8_t *buf, size_t n)
 {
-    size_t o = 0;
+    uint32_t gen;
+    if (n < JOURNAL_HEADER || buf[0] != JOURNAL_MARK)
+        return 0;
+    memcpy(&gen, buf + 1, 4);
+    if (gen != _gen)
+        return 0; // written before the history was last saved whole
+    size_t o = JOURNAL_HEADER;
     while (o < n && buf[o] == RECORD_MARK) {
         ChatMsg m;
         const size_t used = getRecord(buf + o + 1, n - o - 1, m);

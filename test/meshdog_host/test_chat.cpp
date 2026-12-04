@@ -156,6 +156,14 @@ int main()
     assert(back.count() == store.count());
     assert(strcmp(back.at(2).text, store.at(2).text) == 0);
     assert(back.find(501, true)->status == MSG_RELAYED);
+    {   // history saved by the first MeshDog builds (format 1, no generation) still loads
+        static uint8_t v1[200000];
+        memcpy(v1, buf, 9);
+        v1[4] = 1;
+        memcpy(v1 + 9, buf + 13, n - 13);
+        ChatStore older;
+        assert(older.deserialize(v1, n - 4) && older.count() == store.count());
+    }
     assert(!back.deserialize(buf, n / 2));             // a cut-off file is refused
     buf[0] ^= 0xFF;
     assert(!back.deserialize(buf, n));                 // and a foreign one
@@ -169,6 +177,7 @@ int main()
     // through adds that push old messages out, receipts and read marks, with full rewrites now and then.
     {
         static uint8_t base[200000], log[200000], want[200000], got[200000];
+        store.nextGeneration();
         size_t baseLen = store.serialize(base, sizeof(base)), logLen = 0;
         store.markSaved();
         srand(7);
@@ -187,15 +196,20 @@ int main()
                     store.markRead(ChatStore::conversationOf(store.at(rand() % store.count())));
             }
             if (rand() % 10 == 0) { // the journal grew too big: write everything
+                store.nextGeneration();
                 baseLen = store.serialize(base, sizeof(base));
                 logLen = 0;
             } else {
+                if (logLen == 0) {
+                    store.journalHeader(log);
+                    logLen = ChatStore::JOURNAL_HEADER;
+                }
                 logLen += store.journal(log + logLen, sizeof(log) - logLen);
             }
             store.markSaved();
             ChatStore loaded;
             assert(loaded.deserialize(base, baseLen));
-            assert(loaded.replay(log, logLen) == logLen);
+            assert(logLen == 0 || loaded.replay(log, logLen) == logLen);
             const size_t a = store.serialize(want, sizeof(want)), b = loaded.serialize(got, sizeof(got));
             assert(a == b && memcmp(want, got, a) == 0);
             assert(loaded.unsavedSize() == 0);
@@ -211,6 +225,17 @@ int main()
         assert(cut.replay(log, logLen - 5) == before); // the backend then writes everything at the next save
         assert(!cut.find(39999, false));
         store.markSaved();
+        // A full save finished but the old journal stayed (power lost before it was removed): it is ignored
+        static uint8_t old[200000];
+        memcpy(old, log, logLen);
+        const size_t oldLen = logLen;
+        store.nextGeneration();
+        baseLen = store.serialize(base, sizeof(base));
+        ChatStore fresh;
+        assert(fresh.deserialize(base, baseLen));
+        assert(fresh.replay(old, oldLen) == 0); // the backend then writes everything at the next save
+        const size_t a = store.serialize(want, sizeof(want)), b = fresh.serialize(got, sizeof(got));
+        assert(a == b && memcmp(want, got, a) == 0);
     }
 
     // random use never breaks anything
