@@ -3,4 +3,6 @@
 
 #if defined(PAGER_UI)
 void setupPagerUi();
+// Draws the boot screen with a status line; safe to call repeatedly until setupPagerUi().
+void showPagerBootStatus(const char *status);
 #endif

@@ -41,6 +41,9 @@ struct Area {
 // changed; otherwise sets out to the smallest rectangle holding the changes and records them in shown.
 bool changedArea(const uint16_t *frame, uint16_t *shown, int width, int y, int rows, Area &out);
 
+// Shown while the firmware starts, before the App runs.
+void drawSplash(lgfx::LGFXBase &g, const char *status, const char *version);
+
 class App
 {
   public:

@@ -1008,6 +1008,11 @@ void setup()
 #endif
 #endif
 
+#ifdef PAGER_UI
+    // The bus is up: show the boot screen while everything else starts
+    showPagerBootStatus("warming up the grill...");
+#endif
+
     // Initialize the screen first so we can show the logo while we start up everything else.
 #if HAS_SCREEN
     if (config.display.displaymode != meshtastic_Config_DisplayConfig_DisplayMode_COLOR) {
@@ -1110,6 +1115,9 @@ void setup()
 #endif
 
     // Now that the mesh service is created, create any modules
+#ifdef PAGER_UI
+    showPagerBootStatus("adding the toppings...");
+#endif
     setupModules();
 
 #if !MESHTASTIC_EXCLUDE_WAYPOINT
@@ -1193,8 +1201,14 @@ void setup()
     LOG_DEBUG("SPI2 restarted after ST7701 init (SCK=%d, MISO=%d, MOSI=%d)", LORA_SCK, LORA_MISO, LORA_MOSI);
 #endif
 
+#ifdef PAGER_UI
+    showPagerBootStatus("tuning the radio...");
+#endif
     auto rIf = initLoRa();
 
+#ifdef PAGER_UI
+    showPagerBootStatus("almost ready...");
+#endif
     lateInitVariant(); // Do board specific init (see extra_variants/README.md for documentation)
 
     // Must follow lateInitVariant(): on I2S boards audioThread and the codec are only up by this point.

@@ -77,23 +77,35 @@ class PagerPanel : public lgfx::LGFX_Device
     }
 };
 
+// Shared by the boot screen and the UI thread, so the panel is set up once.
+PagerPanel *sharedPanel;
+lgfx::LGFX_Sprite *sharedCanvas;
+
+void setupDisplay()
+{
+    if (sharedPanel)
+        return;
+    sharedPanel = new PagerPanel();
+    {
+        concurrency::LockGuard guard(spiLock);
+        sharedPanel->init();
+        sharedPanel->setRotation(0); // the panel's offset_rotation already gives landscape
+        sharedPanel->setBrightness(0);
+        sharedPanel->fillScreen(0);
+    }
+    sharedCanvas = new lgfx::LGFX_Sprite(sharedPanel);
+    sharedCanvas->setPsram(true);
+    sharedCanvas->setColorDepth(16);
+    if (!sharedCanvas->createSprite(pagerui::WIDTH, pagerui::HEIGHT))
+        LOG_ERROR("PagerUi: no memory for the screen buffer");
+}
+
 class PagerUiThread : public concurrency::OSThread
 {
   public:
-    PagerUiThread() : concurrency::OSThread("PagerUi"), _canvas(&_panel)
+    PagerUiThread() : concurrency::OSThread("PagerUi"), _panel(*sharedPanel), _canvas(*sharedCanvas)
     {
-        {
-            concurrency::LockGuard guard(spiLock);
-            _panel.init();
-            _panel.setRotation(0); // the panel's offset_rotation already gives landscape
-            _panel.setBrightness(0);
-            _panel.fillScreen(0);
-        }
-        _canvas.setPsram(true);
-        _canvas.setColorDepth(16);
-        if (!_canvas.createSprite(pagerui::WIDTH, pagerui::HEIGHT))
-            LOG_ERROR("PagerUi: no memory for the screen buffer");
-        // Copy of what the panel shows, starting black like the panel. Without it every frame is sent whole.
+        // Copy of what the panel shows. The first frame is sent whole (the boot screen may be up), then only changes.
         _shown = (uint16_t *)heap_caps_calloc(pagerui::WIDTH * pagerui::HEIGHT, sizeof(uint16_t), MALLOC_CAP_SPIRAM);
         _lastActivity = millis();
         if (inputBroker)
@@ -146,7 +158,11 @@ class PagerUiThread : public concurrency::OSThread
             _panel.wakeup();
             _panelAsleep = false;
         }
-        if (_shown) {
+        if (_shown && _fullFrame) {
+            _canvas.pushSprite(0, 0);
+            memcpy(_shown, frame, pagerui::WIDTH * pagerui::HEIGHT * sizeof(uint16_t));
+            _fullFrame = false;
+        } else if (_shown) {
             constexpr int BAND = 16;
             pagerui::Area area;
             _panel.startWrite();
@@ -306,8 +322,8 @@ class PagerUiThread : public concurrency::OSThread
         return 0;
     }
 
-    PagerPanel _panel;
-    lgfx::LGFX_Sprite _canvas;
+    PagerPanel &_panel;
+    lgfx::LGFX_Sprite &_canvas;
     pagerui::App _app;
     uint16_t *_shown = nullptr;
     CallbackObserver<PagerUiThread, void *> _sleepObserver{this, &PagerUiThread::onDeepSleep};
@@ -320,14 +336,28 @@ class PagerUiThread : public concurrency::OSThread
     bool _dirty = true;
     bool _panelAsleep = false;
     bool _poweringOff = false;
+    bool _fullFrame = true;
 };
 
 PagerUiThread *pagerUiThread;
 
 } // namespace
 
+void showPagerBootStatus(const char *status)
+{
+    setupDisplay();
+    // Threads only run once setup() returns, so the UI cannot have drawn yet
+    if (!sharedCanvas->getBuffer())
+        return;
+    pagerui::drawSplash(*sharedCanvas, status, "v" xstr(APP_VERSION_SHORT));
+    concurrency::LockGuard guard(spiLock);
+    sharedCanvas->pushSprite(0, 0);
+    sharedPanel->setBrightness(BRIGHTNESS_DEFAULT);
+}
+
 void setupPagerUi()
 {
+    setupDisplay();
     pagerUiThread = new PagerUiThread();
 }
 #endif

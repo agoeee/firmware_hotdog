@@ -104,6 +104,24 @@ bool changedArea(const uint16_t *frame, uint16_t *shown, int width, int y, int r
     return true;
 }
 
+void drawSplash(lgfx::LGFXBase &g, const char *status, const char *version)
+{
+    g.fillScreen(rgb(g, BG));
+    const int ground = 186;
+    g.drawFastHLine(0, ground, WIDTH, rgb(g, ACCENT_DIM));
+    for (int i = 0; i < 24; i++)
+        g.drawPixel((i * 97 + 31) % WIDTH, 10 + (i * 53) % 60, rgb(g, DIM));
+    drawHotdog(g, 120, ground, 1000, false); // a moment with the eyes open
+
+    g.setTextSize(1.5f);
+    text(g, "MeshDog", 220, 40, ACCENT, &fonts::Font4);
+    g.setTextSize(1);
+    text(g, "a meshtastic pager", 222, 84, DIM);
+    g.drawFastHLine(222, 106, 220, rgb(g, LINE));
+    text(g, status, 222, 118, TEXT);
+    text(g, version, WIDTH - 8, ground + 12, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+}
+
 void App::lock()
 {
     _screen = Screen::Lock;
