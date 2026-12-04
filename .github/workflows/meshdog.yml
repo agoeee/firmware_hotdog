@@ -45,8 +45,8 @@ jobs:
       - name: Size report
         shell: bash
         run: |
-          map=.pio/build/output.map # the linker writes it to the build root
-          [ -f "$map" ] || exit 0
+          map=$(ls .pio/build/tlora-pager-meshdog/firmware-*.map .pio/build/output.map 2>/dev/null | head -n 1)
+          [ -n "$map" ] || { echo "::warning title=Size::no linker map found"; exit 0; }
           python3 bin/analyze_map.py --map "$map" --top 45 > size.txt || exit 0
           grep -E 'pagerui|graphics/|input/|modules/' size.txt | head -n 60 > mine.txt || true
           for f in size.txt mine.txt; do
