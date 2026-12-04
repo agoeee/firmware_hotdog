@@ -1,6 +1,8 @@
 #if defined(PAGER_UI)
 #include "PagerUiCore.h"
 #include "Hotdog.h"
+#include "PagerSettings.h"
+#include "PagerUiDraw.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -9,40 +11,9 @@ namespace pagerui
 {
 namespace
 {
-constexpr uint32_t BG = 0x060a09, PANEL = 0x0b120e, LINE = 0x16241c, ACCENT = 0x3dffa8;
-constexpr uint32_t ACCENT_DIM = 0x1f6f4e, TEXT = 0xb9d4c6, DIM = 0x5f8074, AMBER = 0xe6b955;
 constexpr int CARDS = 3;
 const char *const TITLES[CARDS] = {"MESSAGES", "NODES", "SETTINGS"};
 const Screen TARGETS[CARDS] = {Screen::Messages, Screen::Nodes, Screen::Settings};
-
-uint32_t rgb(lgfx::LGFXBase &g, uint32_t hex)
-{
-    return g.color888((hex >> 16) & 0xFF, (hex >> 8) & 0xFF, hex & 0xFF);
-}
-
-// The built-in fonts are ASCII only: each other character shows as '?' until the emoji step.
-void ascii(const char *s, char *out, size_t size)
-{
-    size_t n = 0;
-    for (const unsigned char *p = (const unsigned char *)s; *p && n + 1 < size; p++) {
-        if (*p < 0x80)
-            out[n++] = *p < 0x20 ? ' ' : (char)*p;
-        else if (*p >= 0xC0) // first byte of a character; the rest are skipped
-            out[n++] = '?';
-    }
-    out[n] = 0;
-}
-
-void text(lgfx::LGFXBase &g, const char *s, int x, int y, uint32_t color, const lgfx::IFont *font = &fonts::Font2,
-          lgfx::textdatum_t datum = lgfx::textdatum_t::top_left)
-{
-    g.setFont(font);
-    g.setTextDatum(datum);
-    g.setTextColor(rgb(g, color));
-    char clean[240];
-    ascii(s, clean, sizeof(clean));
-    g.drawString(clean, x, y);
-}
 
 // Word-wraps into at most maxLines lines.
 void wrapped(lgfx::LGFXBase &g, const char *s, int x, int y, int w, int maxLines, uint32_t color)
@@ -133,10 +104,19 @@ void App::open(Screen s)
     _screen = s;
     if (s == Screen::Messages)
         model.unread = 0;
+    if (s == Screen::Settings && settings)
+        settings->open();
 }
 
 void App::input(Key k, char c)
 {
+    if (_screen == Screen::Settings && settings && k != Key::Button) {
+        if (!settings->input(k, c, _now))
+            _screen = Screen::Home;
+        return;
+    }
+    if (k == Key::Cancel)
+        k = Key::Back;
     if (k == Key::Button) {
         if (_screen == Screen::Lock)
             _screen = Screen::Home;
@@ -194,7 +174,7 @@ void App::tick(uint32_t nowMs)
 
 bool App::animating() const
 {
-    return _screen == Screen::Lock || _slide != 0;
+    return _screen == Screen::Lock || _slide != 0 || (_screen == Screen::Settings && settings && settings->animating(_now));
 }
 
 void App::draw(lgfx::LGFXBase &g)
@@ -324,7 +304,7 @@ void App::drawCard(lgfx::LGFXBase &g, int k)
     } else if (TARGETS[idx] == Screen::Nodes) {
         snprintf(sub, sizeof(sub), "%u known", (unsigned)model.nodesTotal);
     } else {
-        snprintf(sub, sizeof(sub), "about meshdog");
+        snprintf(sub, sizeof(sub), "all settings");
     }
     text(g, sub, cx, y + h - 22, TEXT, &fonts::Font2, lgfx::textdatum_t::top_center);
 }
@@ -342,6 +322,10 @@ void App::drawHome(lgfx::LGFXBase &g)
 
 void App::drawPage(lgfx::LGFXBase &g)
 {
+    if (_screen == Screen::Settings && settings) {
+        settings->draw(g, _now);
+        return;
+    }
     const char *title = _screen == Screen::Messages ? "MESSAGES" : _screen == Screen::Nodes ? "NODES" : "SETTINGS";
     text(g, title, 8, 22, ACCENT);
     g.drawFastHLine(0, 42, WIDTH, rgb(g, LINE));

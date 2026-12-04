@@ -1,0 +1,327 @@
+// Settings for MeshDog, applied as local admin messages: the firmware validates, saves and restarts
+// exactly as it does for a phone, so nothing here writes config directly.
+#include "configuration.h"
+
+#if defined(PAGER_UI)
+#include "Channels.h"
+#include "FSCommon.h"
+#include "MeshService.h"
+#include "NodeDB.h"
+#include "PagerAdmin.h"
+#include "PowerStatus.h"
+#include "airtime.h"
+#include "gps/RTC.h"
+#include "main.h"
+#include "mesh-pb-constants.h"
+#include <esp_random.h>
+#include <string.h>
+
+#if !MESHTASTIC_EXCLUDE_EXTERNALNOTIFICATION
+extern meshtastic_RTTTLConfig rtttlConfig;
+#endif
+
+namespace
+{
+using pagerui::Staged;
+
+void base64(const uint8_t *in, size_t len, char *out, size_t n)
+{
+    static const char abc[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t o = 0;
+    for (size_t i = 0; i < len && o + 5 < n; i += 3) {
+        const uint32_t v = (uint32_t)in[i] << 16 | (i + 1 < len ? in[i + 1] << 8 : 0) | (i + 2 < len ? in[i + 2] : 0);
+        out[o++] = abc[(v >> 18) & 63];
+        out[o++] = abc[(v >> 12) & 63];
+        out[o++] = i + 1 < len ? abc[(v >> 6) & 63] : '=';
+        out[o++] = i + 2 < len ? abc[v & 63] : '=';
+    }
+    out[o] = 0;
+}
+
+class FirmwareSettings : public pagerui::SettingsBackend
+{
+  public:
+    void load(Staged &out) override
+    {
+        memset(&out, 0, sizeof(out));
+        memcpy(&out.config, &config, sizeof(config));
+        memcpy(&out.module, &moduleConfig, sizeof(moduleConfig));
+        memcpy(&out.owner, &owner, sizeof(owner));
+        for (int i = 0; i < pagerui::CHANNELS && i < (int)channels.getNumChannels(); i++)
+            out.channel[i] = channels.getByIndex(i);
+#if !MESHTASTIC_EXCLUDE_EXTERNALNOTIFICATION
+        strncpy(out.ringtone, rtttlConfig.ringtone, sizeof(out.ringtone) - 1);
+#endif
+        out.fixed.has_latitude_i = out.fixed.has_longitude_i = out.fixed.has_altitude = true;
+        out.fixed.latitude_i = localPosition.latitude_i;
+        out.fixed.longitude_i = localPosition.longitude_i;
+        out.fixed.altitude = localPosition.altitude;
+    }
+
+    bool apply(const Staged &live, const Staged &st, char *msg, size_t n) override
+    {
+        // Check everything encodes first, so a failure never leaves half the changes applied
+        bool restart = false;
+        if (!send(live, st, false, restart, msg, n))
+            return false;
+        send(live, st, true, restart, msg, n);
+        return restart;
+    }
+
+    void action(int id) override
+    {
+        meshtastic_AdminMessage &m = message();
+        switch (id) {
+        case pagerui::ACT_REBOOT:
+            m.which_payload_variant = meshtastic_AdminMessage_reboot_seconds_tag;
+            m.reboot_seconds = 2;
+            break;
+        case pagerui::ACT_SHUTDOWN:
+            m.which_payload_variant = meshtastic_AdminMessage_shutdown_seconds_tag;
+            m.shutdown_seconds = 2;
+            break;
+        case pagerui::ACT_NODEDB_RESET:
+            m.which_payload_variant = meshtastic_AdminMessage_nodedb_reset_tag;
+            m.nodedb_reset = true; // keep favourites
+            break;
+        case pagerui::ACT_BACKUP:
+            m.which_payload_variant = meshtastic_AdminMessage_backup_preferences_tag;
+            m.backup_preferences = meshtastic_AdminMessage_BackupLocation_FLASH;
+            break;
+        case pagerui::ACT_RESTORE:
+            m.which_payload_variant = meshtastic_AdminMessage_restore_preferences_tag;
+            m.restore_preferences = meshtastic_AdminMessage_BackupLocation_FLASH;
+            break;
+        case pagerui::ACT_REMOVE_BACKUP:
+            m.which_payload_variant = meshtastic_AdminMessage_remove_backup_preferences_tag;
+            m.remove_backup_preferences = meshtastic_AdminMessage_BackupLocation_FLASH;
+            break;
+        case pagerui::ACT_FACTORY_CONFIG:
+            m.which_payload_variant = meshtastic_AdminMessage_factory_reset_config_tag;
+            m.factory_reset_config = 1;
+            break;
+        case pagerui::ACT_FACTORY_DEVICE:
+            m.which_payload_variant = meshtastic_AdminMessage_factory_reset_device_tag;
+            m.factory_reset_device = 1;
+            break;
+        default:
+            return;
+        }
+        deliver(m, true);
+    }
+
+    void info(int id, char *buf, size_t n) override
+    {
+        buf[0] = 0;
+        switch (id) {
+        case pagerui::INFO_FIRMWARE:
+            snprintf(buf, n, "%s", optstr(APP_VERSION_SHORT));
+            break;
+        case pagerui::INFO_HARDWARE:
+            snprintf(buf, n, "LilyGo T-LoRa Pager");
+            break;
+        case pagerui::INFO_NODE_ID:
+            snprintf(buf, n, "!%08x", (unsigned)nodeDB->getNodeNum());
+            break;
+        case pagerui::INFO_UPTIME: {
+            const uint32_t s = millis() / 1000;
+            if (s >= 86400)
+                snprintf(buf, n, "%u d %u h", (unsigned)(s / 86400), (unsigned)(s % 86400 / 3600));
+            else
+                snprintf(buf, n, "%u h %u min", (unsigned)(s / 3600), (unsigned)(s % 3600 / 60));
+            break;
+        }
+        case pagerui::INFO_BATTERY:
+            if (powerStatus && powerStatus->getHasBattery())
+                snprintf(buf, n, "%u%%  %.2f V%s", powerStatus->getBatteryChargePercent(),
+                         powerStatus->getBatteryVoltageMv() / 1000.0, powerStatus->getIsCharging() ? "  charging" : "");
+            else
+                snprintf(buf, n, "no battery");
+            break;
+        case pagerui::INFO_CHANNEL_UTIL:
+            snprintf(buf, n, "%.1f%%", airTime ? airTime->channelUtilizationPercent() : 0.0f);
+            break;
+        case pagerui::INFO_AIR_UTIL:
+            snprintf(buf, n, "%.1f%%", airTime ? airTime->utilizationTXPercent() : 0.0f);
+            break;
+        case pagerui::INFO_NODES:
+            snprintf(buf, n, "%u known, %u online", (unsigned)nodeDB->getNumMeshNodes(),
+                     (unsigned)nodeDB->getNumOnlineMeshNodes());
+            break;
+        case pagerui::INFO_PUBLIC_KEY:
+            if (config.security.public_key.size)
+                base64(config.security.public_key.bytes, config.security.public_key.size, buf, n);
+            else
+                snprintf(buf, n, "none");
+            break;
+        case pagerui::INFO_ADMIN_KEYS:
+            snprintf(buf, n, "%u set", (unsigned)config.security.admin_key_count);
+            break;
+        case pagerui::INFO_STORAGE:
+            snprintf(buf, n, "%u of %u KB used", (unsigned)(FSCom.usedBytes() / 1024), (unsigned)(FSCom.totalBytes() / 1024));
+            break;
+        }
+    }
+
+    void randomBytes(uint8_t *buf, size_t n) override { esp_fill_random(buf, n); }
+
+  private:
+    // Static: these are large, and the admin handlers below this call are already heavy on the stack
+    static meshtastic_AdminMessage &message()
+    {
+        static meshtastic_AdminMessage m;
+        memset(&m, 0, sizeof(m));
+        return m;
+    }
+
+    // Encodes m and, when sending, hands it to the firmware as if a phone sent it to this node
+    static bool deliver(const meshtastic_AdminMessage &m, bool really)
+    {
+        static meshtastic_MeshPacket p;
+        memset(&p, 0, sizeof(p));
+        p.which_payload_variant = meshtastic_MeshPacket_decoded_tag;
+        p.decoded.portnum = meshtastic_PortNum_ADMIN_APP;
+        p.decoded.payload.size =
+            pb_encode_to_bytes(p.decoded.payload.bytes, sizeof(p.decoded.payload.bytes), &meshtastic_AdminMessage_msg, &m);
+        if (!p.decoded.payload.size)
+            return false;
+        if (really) {
+            p.to = nodeDB->getNodeNum();
+            service->handleToRadio(p);
+        }
+        return true;
+    }
+
+    // False, with msg set, if a change cannot be sent. restart says whether the device restarts to apply them.
+    bool send(const Staged &live, const Staged &st, bool really, bool &restart, char *msg, size_t n)
+    {
+#define CHANGED(m) (memcmp(&live.m, &st.m, sizeof(st.m)) != 0)
+        // Owner, config and module changes restart the device; group them so it restarts once
+        restart = CHANGED(config) || CHANGED(module) || CHANGED(owner);
+        meshtastic_AdminMessage *m;
+        auto out = [&](const char *what) {
+            if (deliver(*m, really))
+                return true;
+            snprintf(msg, n, "%s: too long to send", what);
+            return false;
+        };
+
+        if (restart) {
+            m = &message();
+            m->which_payload_variant = meshtastic_AdminMessage_begin_edit_settings_tag;
+            m->begin_edit_settings = true;
+            if (!out("settings"))
+                return false;
+        }
+        if (CHANGED(owner)) {
+            m = &message();
+            m->which_payload_variant = meshtastic_AdminMessage_set_owner_tag;
+            m->set_owner = st.owner;
+            if (!out("user"))
+                return false;
+        }
+        for (int i = 0; i < pagerui::CHANNELS; i++) {
+            if (!CHANGED(channel[i]))
+                continue;
+            m = &message();
+            m->which_payload_variant = meshtastic_AdminMessage_set_channel_tag;
+            m->set_channel = st.channel[i];
+            m->set_channel.index = i;
+            m->set_channel.has_settings = true;
+            if (!out("channel"))
+                return false;
+        }
+
+#define CONFIG(section, tag)                                                                                                     \
+    if (CHANGED(config.section)) {                                                                                               \
+        m = &message();                                                                                                          \
+        m->which_payload_variant = meshtastic_AdminMessage_set_config_tag;                                                       \
+        m->set_config.which_payload_variant = tag;                                                                               \
+        m->set_config.payload_variant.section = st.config.section;                                                               \
+        if (!out(#section))                                                                                                      \
+            return false;                                                                                                        \
+    }
+        CONFIG(device, meshtastic_Config_device_tag)
+        CONFIG(position, meshtastic_Config_position_tag)
+        CONFIG(power, meshtastic_Config_power_tag)
+        CONFIG(network, meshtastic_Config_network_tag)
+        CONFIG(display, meshtastic_Config_display_tag)
+        CONFIG(lora, meshtastic_Config_lora_tag)
+        CONFIG(bluetooth, meshtastic_Config_bluetooth_tag)
+        CONFIG(security, meshtastic_Config_security_tag)
+
+#define MODULE(section, tag)                                                                                                     \
+    if (CHANGED(module.section)) {                                                                                               \
+        m = &message();                                                                                                          \
+        m->which_payload_variant = meshtastic_AdminMessage_set_module_config_tag;                                                \
+        m->set_module_config.which_payload_variant = tag;                                                                        \
+        m->set_module_config.payload_variant.section = st.module.section;                                                        \
+        if (!out(#section))                                                                                                      \
+            return false;                                                                                                        \
+    }
+        MODULE(mqtt, meshtastic_ModuleConfig_mqtt_tag)
+        MODULE(serial, meshtastic_ModuleConfig_serial_tag)
+        MODULE(external_notification, meshtastic_ModuleConfig_external_notification_tag)
+        MODULE(store_forward, meshtastic_ModuleConfig_store_forward_tag)
+        MODULE(range_test, meshtastic_ModuleConfig_range_test_tag)
+        MODULE(telemetry, meshtastic_ModuleConfig_telemetry_tag)
+        MODULE(canned_message, meshtastic_ModuleConfig_canned_message_tag)
+        MODULE(audio, meshtastic_ModuleConfig_audio_tag)
+        MODULE(remote_hardware, meshtastic_ModuleConfig_remote_hardware_tag)
+        MODULE(neighbor_info, meshtastic_ModuleConfig_neighbor_info_tag)
+        MODULE(ambient_lighting, meshtastic_ModuleConfig_ambient_lighting_tag)
+        MODULE(detection_sensor, meshtastic_ModuleConfig_detection_sensor_tag)
+        MODULE(paxcounter, meshtastic_ModuleConfig_paxcounter_tag)
+        MODULE(statusmessage, meshtastic_ModuleConfig_statusmessage_tag)
+        MODULE(traffic_management, meshtastic_ModuleConfig_traffic_management_tag)
+        MODULE(tak, meshtastic_ModuleConfig_tak_tag)
+        MODULE(mesh_beacon, meshtastic_ModuleConfig_mesh_beacon_tag)
+
+#if !MESHTASTIC_EXCLUDE_EXTERNALNOTIFICATION
+        if (strcmp(live.ringtone, st.ringtone) != 0) {
+            m = &message();
+            m->which_payload_variant = meshtastic_AdminMessage_set_ringtone_message_tag;
+            strncpy(m->set_ringtone_message, st.ringtone, sizeof(m->set_ringtone_message) - 1);
+            if (!out("ringtone"))
+                return false;
+        }
+#endif
+
+        const bool fixedNow = st.config.position.fixed_position, fixedBefore = live.config.position.fixed_position;
+        if (fixedNow && (!fixedBefore || CHANGED(fixed))) {
+            m = &message();
+            m->which_payload_variant = meshtastic_AdminMessage_set_fixed_position_tag;
+            m->set_fixed_position = st.fixed;
+            m->set_fixed_position.time = getValidTime(RTCQualityNone);
+            if (!out("position"))
+                return false;
+        } else if (!fixedNow && fixedBefore) {
+            m = &message();
+            m->which_payload_variant = meshtastic_AdminMessage_remove_fixed_position_tag;
+            m->remove_fixed_position = true;
+            if (!out("position"))
+                return false;
+        }
+
+        if (restart) {
+            m = &message();
+            m->which_payload_variant = meshtastic_AdminMessage_commit_edit_settings_tag;
+            m->commit_edit_settings = true;
+            if (!out("settings"))
+                return false;
+        }
+        return true;
+#undef CHANGED
+#undef CONFIG
+#undef MODULE
+    }
+};
+
+} // namespace
+
+pagerui::SettingsBackend &pagerSettingsBackend()
+{
+    static FirmwareSettings backend;
+    return backend;
+}
+#endif

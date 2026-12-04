@@ -29,7 +29,9 @@ struct Model {
     uint16_t nodesTotal = 0;
 };
 
-enum class Key : uint8_t { Next, Prev, Press, Back, Char, Button };
+enum class Key : uint8_t { Next, Prev, Press, Back, Char, Button, Cancel };
+class Settings;
+
 enum class Screen : uint8_t { Lock, Home, Messages, Nodes, Settings };
 
 // A rectangle of the screen that needs sending to the panel.
@@ -48,6 +50,7 @@ class App
 {
   public:
     Model model;
+    Settings *settings = nullptr; // the settings screens, when the firmware provides them
 
     void input(Key k, char c = 0);
     void tick(uint32_t nowMs);

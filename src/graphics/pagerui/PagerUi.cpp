@@ -7,6 +7,8 @@
 #include "GPSStatus.h"
 #include "MeshService.h"
 #include "NodeDB.h"
+#include "PagerAdmin.h"
+#include "PagerSettings.h"
 #include "PagerUi.h"
 #include "PagerUiCore.h"
 #include "PowerStatus.h"
@@ -89,7 +91,8 @@ void setupDisplay()
     {
         concurrency::LockGuard guard(spiLock);
         sharedPanel->init();
-        sharedPanel->setRotation(0); // the panel's offset_rotation already gives landscape
+        // The panel's offset_rotation already gives landscape; 2 turns it upside down
+        sharedPanel->setRotation(config.display.flip_screen ? 2 : 0);
         sharedPanel->setBrightness(0);
         sharedPanel->fillScreen(0);
     }
@@ -108,6 +111,7 @@ class PagerUiThread : public concurrency::OSThread
         // Copy of what the panel shows. The first frame is sent whole (the boot screen may be up), then only changes.
         _shown = (uint16_t *)heap_caps_calloc(pagerui::WIDTH * pagerui::HEIGHT, sizeof(uint16_t), MALLOC_CAP_SPIRAM);
         _lastActivity = millis();
+        _app.settings = new pagerui::Settings(pagerSettingsBackend());
         if (inputBroker)
             _inputObserver.observe(inputBroker);
         if (textMessageModule)
@@ -122,7 +126,7 @@ class PagerUiThread : public concurrency::OSThread
             return 1000;
         const uint32_t now = millis();
         // Clamped, so an "always on" setting does not overflow into a short timeout
-        const uint32_t timeoutMs = Default::getConfiguredOrDefaultMs(config.display.screen_on_secs, 60);
+        const uint32_t timeoutMs = Default::getConfiguredOrDefaultMs(config.display.screen_on_secs, default_screen_on_secs);
         if (_awake && !_app.model.pairingPin[0] && Throttle::hasElapsed(_lastActivity, timeoutMs))
             sleepScreen();
 
@@ -291,8 +295,10 @@ class PagerUiThread : public concurrency::OSThread
             _app.input(Key::Press);
             break;
         case INPUT_BROKER_BACK:
-        case INPUT_BROKER_CANCEL:
             _app.input(Key::Back);
+            break;
+        case INPUT_BROKER_CANCEL: // Alt+Backspace
+            _app.input(Key::Cancel);
             break;
         default:
             if (e->kbchar >= 0x20 && e->kbchar < 0x7F)
