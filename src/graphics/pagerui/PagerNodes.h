@@ -56,6 +56,12 @@ class Nodes
     explicit Nodes(NodesBackend &backend) : _backend(backend) {}
 
     void open();
+    void openNode(uint32_t num) // straight to one node's details
+    {
+        _detail = true;
+        _detailNum = num;
+        _dIndex = _dTop = 0;
+    }
     bool input(Key k, char c, uint32_t now); // false: leave the nodes screen
     void draw(lgfx::LGFXBase &g, uint32_t now);
     bool animating(uint32_t now) const;

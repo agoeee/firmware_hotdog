@@ -39,8 +39,9 @@ enum class Key : uint8_t { Next, Prev, Press, Back, Char, Button, Cancel };
 class Settings;
 class Nodes;
 class Chats;
+class MapView;
 
-enum class Screen : uint8_t { Lock, Home, Messages, Nodes, Settings };
+enum class Screen : uint8_t { Lock, Home, Messages, Nodes, Map, Settings };
 
 // A rectangle of the screen that needs sending to the panel.
 struct Area {
@@ -61,6 +62,7 @@ class App
     Settings *settings = nullptr; // the settings screens, when the firmware provides them
     Nodes *nodes = nullptr;       // the node list and details
     Chats *chats = nullptr;       // conversations
+    MapView *map = nullptr;       // node positions
 
     void input(Key k, char c = 0);
     void tick(uint32_t nowMs);

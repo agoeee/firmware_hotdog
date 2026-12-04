@@ -2,6 +2,7 @@
 #include "PagerUiCore.h"
 #include "Hotdog.h"
 #include "PagerChat.h"
+#include "PagerMap.h"
 #include "PagerNodes.h"
 #include "PagerSettings.h"
 #include "PagerUiDraw.h"
@@ -13,9 +14,9 @@ namespace pagerui
 {
 namespace
 {
-constexpr int CARDS = 3;
-const char *const TITLES[CARDS] = {"MESSAGES", "NODES", "SETTINGS"};
-const Screen TARGETS[CARDS] = {Screen::Messages, Screen::Nodes, Screen::Settings};
+constexpr int CARDS = 4;
+const char *const TITLES[CARDS] = {"MESSAGES", "NODES", "MAP", "SETTINGS"};
+const Screen TARGETS[CARDS] = {Screen::Messages, Screen::Nodes, Screen::Map, Screen::Settings};
 
 // Word-wraps into at most maxLines lines.
 void wrapped(lgfx::LGFXBase &g, const char *s, int x, int y, int w, int maxLines, uint32_t color)
@@ -134,6 +135,8 @@ void App::open(Screen s)
         settings->open();
     if (s == Screen::Nodes && nodes)
         nodes->open();
+    if (s == Screen::Map && map)
+        map->open();
 }
 
 void App::input(Key k, char c)
@@ -156,6 +159,17 @@ void App::input(Key k, char c)
             if (chats) {
                 open(Screen::Messages);
                 chats->openConversation(Conversation{true, peer, 0});
+            }
+        }
+        return;
+    }
+    if (_screen == Screen::Map && map && k != Key::Button) {
+        if (!map->input(k, c, _now))
+            goHome(Trans::Back);
+        if (const uint32_t num = map->takeNodeRequest()) {
+            if (nodes) {
+                open(Screen::Nodes);
+                nodes->openNode(num);
             }
         }
         return;
@@ -201,6 +215,8 @@ void App::input(Key k, char c)
                 open(Screen::Messages);
             else if (c == 'n')
                 open(Screen::Nodes);
+            else if (c == 'g')
+                open(Screen::Map);
             else if (c == 's')
                 open(Screen::Settings);
             else if (c == 'l')
@@ -230,7 +246,8 @@ bool App::animating() const
     return _screen == Screen::Lock || _slide != 0 || _trans != Trans::None || _pending != Trans::None ||
            (_screen == Screen::Settings && settings && settings->animating(_now)) ||
            (_screen == Screen::Nodes && nodes && nodes->animating(_now)) ||
-           (_screen == Screen::Messages && chats && chats->animating(_now));
+           (_screen == Screen::Messages && chats && chats->animating(_now)) ||
+           (_screen == Screen::Map && map && map->animating(_now));
 }
 
 void App::drawFrame(lgfx::LGFX_Sprite &g)
@@ -402,6 +419,8 @@ void App::drawCard(lgfx::LGFXBase &g, int k)
             snprintf(sub, sizeof(sub), "up to date");
     } else if (TARGETS[idx] == Screen::Nodes) {
         snprintf(sub, sizeof(sub), "%u known", (unsigned)model.nodesTotal);
+    } else if (TARGETS[idx] == Screen::Map) {
+        snprintf(sub, sizeof(sub), "who is where");
     } else {
         snprintf(sub, sizeof(sub), "all settings");
     }
@@ -433,7 +452,14 @@ void App::drawPage(lgfx::LGFXBase &g)
         chats->draw(g, _now);
         return;
     }
-    const char *title = _screen == Screen::Messages ? "MESSAGES" : _screen == Screen::Nodes ? "NODES" : "SETTINGS";
+    if (_screen == Screen::Map && map) {
+        map->draw(g, _now);
+        return;
+    }
+    const char *title = _screen == Screen::Messages ? "MESSAGES"
+                        : _screen == Screen::Nodes  ? "NODES"
+                        : _screen == Screen::Map    ? "MAP"
+                                                    : "SETTINGS";
     text(g, title, 8, 22, ACCENT);
     g.drawFastHLine(0, 42, WIDTH, rgb(g, LINE));
     char b[96];

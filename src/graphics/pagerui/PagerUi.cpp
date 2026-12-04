@@ -9,8 +9,10 @@
 #include "NodeDB.h"
 #include "PagerAdmin.h"
 #include "PagerChatBackend.h"
+#include "PagerMap.h"
 #include "PagerNodesBackend.h"
 #include "PagerSettings.h"
+#include "PagerTiles.h"
 #include "PagerUi.h"
 #include "PagerUiCore.h"
 #include "PowerStatus.h"
@@ -105,6 +107,41 @@ void setupDisplay()
         LOG_ERROR("PagerUi: no memory for the screen buffer");
 }
 
+#if defined(HAS_SDCARD)
+class SdTiles : public pagerui::TileSource
+{
+  public:
+    bool tile(int z, int x, int y, uint8_t *buf, size_t cap, size_t &len, bool &png) override
+    {
+        return pagerReadTile(z, x, y, buf, cap, &len, &png);
+    }
+};
+#endif
+
+// The map's tile layer: a PSRAM sprite it draws tiles into, and a buffer for one tile's file
+pagerui::MapView *makeMap()
+{
+    pagerui::TileSource *tiles = nullptr;
+    lgfx::LGFX_Sprite *bg = nullptr;
+    uint8_t *buf = nullptr;
+    constexpr size_t TILE_CAP = 96 * 1024;
+#if defined(HAS_SDCARD)
+    bg = new lgfx::LGFX_Sprite(sharedPanel);
+    bg->setPsram(true);
+    bg->setColorDepth(16);
+    buf = (uint8_t *)heap_caps_malloc(TILE_CAP, MALLOC_CAP_SPIRAM);
+    if (bg->createSprite(pagerui::WIDTH, pagerui::HEIGHT) && buf) {
+        tiles = new SdTiles();
+    } else { // no room: the map still works, as a grid
+        delete bg;
+        bg = nullptr;
+        free(buf);
+        buf = nullptr;
+    }
+#endif
+    return new pagerui::MapView(pagerNodesBackend(), tiles, bg, buf, TILE_CAP);
+}
+
 class PagerUiThread : public concurrency::OSThread
 {
   public:
@@ -121,6 +158,7 @@ class PagerUiThread : public concurrency::OSThread
         _app.settings = new pagerui::Settings(pagerSettingsBackend());
         _app.nodes = new pagerui::Nodes(pagerNodesBackend());
         _app.chats = new pagerui::Chats(pagerChatStore(), pagerChatBackend());
+        _app.map = makeMap();
         if (inputBroker)
             _inputObserver.observe(inputBroker);
         if (textMessageModule)
