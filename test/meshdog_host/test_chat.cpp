@@ -1,0 +1,186 @@
+#include "PagerChat.h"
+#include "PagerNodes.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+using namespace pagerui;
+static lgfx::LGFX_Sprite c;
+static int shots = 0;
+static void shot(App &a, const char *name, uint32_t t)
+{
+    a.tick(t);
+    a.drawFrame(c);
+    a.tick(t + 1000);
+    a.drawFrame(c);
+    char p[64];
+    snprintf(p, sizeof(p), "c_%02d_%s.ppm", shots++, name);
+    FILE *f = fopen(p, "wb");
+    fprintf(f, "P6\n480 222\n255\n");
+    for (int y = 0; y < 222; y++)
+        for (int x = 0; x < 480; x++) {
+            auto px = c.readPixelRGB(x, y);
+            uint8_t v[3] = {px.r, px.g, px.b};
+            fwrite(v, 1, 3, f);
+        }
+    fclose(f);
+}
+struct Fake : ChatBackend {
+    uint32_t nextId = 500, sent = 0;
+    char lastText[256] = "";
+    Conversation lastTo{};
+    uint32_t ourNum() override { return 0xBA5E; }
+    uint32_t now() override { return 1764800000; }
+    void clock(uint32_t t, char *buf, size_t n) override { snprintf(buf, n, "%u:%02u", (unsigned)(t / 3600 % 12 + 1), (unsigned)(t / 60 % 60)); }
+    bool channelName(int i, char *buf, size_t n) override
+    {
+        if (i == 0)
+            snprintf(buf, n, "LongFast");
+        else if (i == 1)
+            snprintf(buf, n, "Family");
+        else
+            return false;
+        return true;
+    }
+    bool nodeName(uint32_t num, char *sn, size_t sl, char *ln, size_t ll) override
+    {
+        snprintf(sn, sl, "R%02u", (unsigned)(num % 100));
+        snprintf(ln, ll, "Ridge Runner %u", (unsigned)(num % 100));
+        return true;
+    }
+    uint32_t send(const Conversation &to, const char *text, char *why, size_t n) override
+    {
+        if (strstr(text, "fail")) {
+            snprintf(why, n, "no room to send right now");
+            return 0;
+        }
+        sent++;
+        lastTo = to;
+        snprintf(lastText, sizeof(lastText), "%s", text);
+        return nextId++;
+    }
+    const char *failure(uint8_t r) override { return r == 3 ? "Timeout" : "error"; }
+};
+static ChatMsg incoming(uint32_t id, uint32_t from, bool dm, uint8_t ch, const char *t, uint32_t time)
+{
+    ChatMsg m{};
+    m.id = id;
+    m.from = from;
+    m.peer = dm ? from : 0;
+    m.channel = ch;
+    m.time = time;
+    m.flags = dm ? MSG_DM : 0;
+    m.len = (uint8_t)strlen(t);
+    strcpy(m.text, t);
+    return m;
+}
+int main()
+{
+    c.setColorDepth(16);
+    assert(c.createSprite(480, 222));
+    static uint16_t from[480 * 222], to[480 * 222];
+    ChatStore store;
+    Fake fake;
+    Chats chats(store, fake);
+    App a;
+    a.chats = &chats;
+    a.setFrameBuffers(from, to);
+    strcpy(a.model.name, "Base Camp");
+    strcpy(a.model.clock, "9:41");
+    a.model.battery = 64;
+    a.model.signal = 3;
+
+    store.add(incoming(1, 0x1001, false, 0, "anyone copy on the north side?", 1764790000));
+    store.add(incoming(2, 0x1002, false, 0, "loud and clear from the fire tower", 1764790100));
+    store.add(incoming(4, 0x1004, false, 1, "dinner at six", 1764795000));
+    store.add(incoming(3, 0x1003, true, 0, "hey, are you heading up tomorrow? we could meet at the trailhead around seven if the weather holds", 1764799000));
+    assert(store.unreadTotal() == 4);
+
+    a.input(Key::Press);
+    a.input(Key::Char, 'm');
+    assert(a.screen() == Screen::Messages && !chats.inChat());
+    shot(a, "list", 5000);
+    assert(chats.conversations() == 3); // LongFast, Family, the DM
+    // newest first: the DM
+    a.input(Key::Press);
+    assert(chats.inChat());
+    assert(store.unreadTotal() == 3);
+    shot(a, "dm", 6000);
+    const char *reply = "yes! see you at seven";
+    for (const char *p = reply; *p; p++)
+        a.input(Key::Char, *p);
+    shot(a, "typing", 7000);
+    a.input(Key::Press);
+    assert(fake.sent == 1 && fake.lastTo.dm && fake.lastTo.peer == 0x1003 && strcmp(fake.lastText, reply) == 0);
+    assert(chats.draft()[0] == 0);
+    ChatMsg *mine = store.find(500, true);
+    assert(mine && mine->status == MSG_SENDING);
+    shot(a, "sending", 8000);
+    mine->status = MSG_DELIVERED;
+    store.touch();
+    shot(a, "delivered", 9000);
+    // failure to send keeps the draft
+    for (const char *p = "this will fail"; *p; p++)
+        a.input(Key::Char, *p);
+    a.input(Key::Press);
+    assert(fake.sent == 1 && strcmp(chats.draft(), "this will fail") == 0 && strstr(chats.notice(), "no room"));
+    for (int i = 0; i < 15; i++)
+        a.input(Key::Back);
+    assert(!chats.inChat() && a.screen() == Screen::Messages); // erased the draft, then went back
+    // channel chat with a failed message: LongFast is after the DM and Family
+    a.input(Key::Next);
+    a.input(Key::Next);
+    a.input(Key::Press);
+    for (const char *p = "heading out now"; *p; p++)
+        a.input(Key::Char, *p);
+    a.input(Key::Press);
+    ChatMsg *f = store.find(501, true);
+    assert(f && !(f->flags & MSG_DM) && f->channel == 0);
+    f->status = MSG_FAILED;
+    f->reason = 3;
+    store.touch();
+    shot(a, "channel", 10000);
+    // the 200-byte limit
+    for (int i = 0; i < 230; i++)
+        a.input(Key::Char, 'x');
+    assert(strlen(chats.draft()) == TEXT_MAX);
+    shot(a, "limit", 11000);
+
+    // save and load keeps everything, and a message still sending is no longer waiting
+    store.find(501, true)->status = MSG_SENDING;
+    static uint8_t buf[200000];
+    const size_t n = store.serialize(buf, store.serializedMax());
+    assert(n > 0 && n < store.serializedMax());
+    ChatStore back;
+    assert(back.deserialize(buf, n));
+    assert(back.count() == store.count());
+    assert(strcmp(back.at(2).text, store.at(2).text) == 0);
+    assert(back.find(501, true)->status == MSG_RELAYED);
+    assert(!back.deserialize(buf, n / 2));             // a cut-off file is refused
+    buf[0] ^= 0xFF;
+    assert(!back.deserialize(buf, n));                 // and a foreign one
+    // the store keeps the newest 300
+    for (int i = 0; i < 400; i++)
+        store.add(incoming(10000 + i, 0x2000, false, 0, "spam", 1764800000));
+    assert(store.count() == ChatStore::CAP && store.at(0).id == 10100);
+    assert(ChatStore::CAP * sizeof(ChatMsg) < 80000);
+
+    // random use never breaks anything
+    srand(3);
+    for (int i = 0; i < 20000; i++) {
+        const int r = rand() % 100;
+        const Key k = r < 25 ? Key::Next : r < 45 ? Key::Prev : r < 55 ? Key::Press : r < 62 ? Key::Back : Key::Char;
+        if (a.screen() != Screen::Messages)
+            a.input(Key::Char, 'm');
+        else
+            a.input(k, "abc xyz!"[rand() % 8]);
+        if (i % 50 == 0)
+            store.add(incoming(20000 + i, 0x3000 + rand() % 60, rand() % 2, rand() % 2, "random message for the fuzz", 1764800000));
+        if (i % 11 == 0) {
+            a.tick(20000 + i * 13);
+            a.drawFrame(c);
+        }
+    }
+    printf("chat store: %zu bytes, file at most %zu bytes\n", sizeof(ChatMsg) * ChatStore::CAP, store.serializedMax());
+    puts("chat checks passed");
+}

@@ -1,4 +1,4 @@
-// Generated from the firmware protobuf headers by gen/choices.py. Option lists for the settings screens.
+// Generated from the firmware protobuf headers by bin/meshdog_gen_choices.py. Option lists for the settings screens.
 #pragma once
 #include "PagerSettings.h"
 
