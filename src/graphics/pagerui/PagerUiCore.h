@@ -28,6 +28,7 @@ struct Model {
     bool charging = false;
     bool gpsFix = false;
     bool btConnected = false;
+    bool wifiConnected = false;
     bool regionUnset = false;
     uint16_t unread = 0;
     uint16_t nodesOnline = 0;

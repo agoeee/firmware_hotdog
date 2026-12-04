@@ -28,6 +28,10 @@
 #include "modules/TextMessageModule.h"
 #include "sleep.h"
 #include <LovyanGFX.hpp>
+#if HAS_WIFI
+#include "mesh/wifi/WiFiAPClient.h"
+#include <WiFi.h>
+#endif
 #include <esp_heap_caps.h>
 #include <new>
 #include <time.h>
@@ -522,6 +526,9 @@ class PagerUiThread : public concurrency::OSThread
         using State = meshtastic::BluetoothStatus::ConnectionState;
         const State state = bluetoothStatus ? bluetoothStatus->getConnectionState() : State::DISCONNECTED;
         m.btConnected = state == State::CONNECTED;
+#if HAS_WIFI
+        m.wifiConnected = isWifiAvailable() && WiFi.isConnected();
+#endif
         if (state == State::PAIRING) {
             const std::string pin = bluetoothStatus->getPasskey();
             snprintf(m.pairingPin, sizeof(m.pairingPin), "%06ld", strtol(pin.c_str(), nullptr, 10)); // keep leading zeros

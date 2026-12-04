@@ -33,6 +33,7 @@ int main()
     strcpy(a.model.date, "Thu, Dec 03");
     a.model.battery = 87;
     a.model.btConnected = true;
+    a.model.wifiConnected = true;
     a.model.nodesTotal = 48;
     a.model.nodesOnline = 12;
     assert(a.screen() == Screen::Lock);

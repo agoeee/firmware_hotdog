@@ -307,8 +307,9 @@ void App::drawStatus(lgfx::LGFXBase &g, bool withClock)
     text(g, batt, WIDTH - 6, 1, low ? AMBER : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
     text(g, "BT", WIDTH - 52, 1, model.btConnected ? ACCENT : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
     text(g, "GPS", WIDTH - 76, 1, model.gpsFix ? ACCENT : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
+    text(g, "WiFi", WIDTH - 106, 1, model.wifiConnected ? ACCENT : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
     // Signal: how well the radio hears the mesh
-    const int sx = WIDTH - 126;
+    const int sx = WIDTH - 160;
     for (int i = 0; i < 4; i++) {
         const int h = 4 + i * 3;
         const bool on = model.signal > i;
