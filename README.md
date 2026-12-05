@@ -1,5 +1,6 @@
 <!-- MESHDOG FORK NOTE: this section is for the agoeee/firmware_hotdog fork only.
-     Remove everything from here to "END MESHDOG FORK NOTE" before sending any change to meshtastic/firmware. -->
+     Remove everything from here to "END MESHDOG FORK NOTE", and the .github/meshdog screenshots,
+     before sending any change to meshtastic/firmware. -->
 
 # MeshDog
 
@@ -12,6 +13,20 @@ It keeps everything Meshtastic does over the radio and works with the usual phon
 - Map: node positions, with offline tiles from the SD card (`/tiles/{z}/{x}/{y}.png` or `.jpg`)
 - Settings: the same settings the Meshtastic web client offers
 - Boot screen, screen transitions, signal bars and two themes
+
+## Screenshots
+
+Rendered from the firmware's own drawing code (the PC test suite), at twice the pager's 480x222 resolution. Names and positions are made up.
+
+| | |
+| --- | --- |
+| ![Boot screen](.github/meshdog/boot.png) Boot screen | ![Lock screen by day](.github/meshdog/lock-day.png) Lock screen, 6 am to 6 pm |
+| ![Lock screen at night](.github/meshdog/lock-night.png) Lock screen at night | ![Home](.github/meshdog/home.png) Home: Messages, Nodes, Map, Settings |
+| ![Messages](.github/meshdog/messages.png) Messages | ![A direct message](.github/meshdog/chat.png) A direct message, delivered |
+| ![New message](.github/meshdog/new-message.png) New message: pick a contact | ![Nodes](.github/meshdog/nodes.png) Nodes, with scan |
+| ![Node details](.github/meshdog/node-details.png) Node details and actions | ![Settings](.github/meshdog/settings.png) Settings |
+| ![Black mamba lock screen](.github/meshdog/mamba-lock.png) Black mamba theme | ![Black mamba home](.github/meshdog/mamba-home.png) Black mamba home |
+| ![Large text](.github/meshdog/large-text.png) Large text | |
 
 ## Getting it
 
