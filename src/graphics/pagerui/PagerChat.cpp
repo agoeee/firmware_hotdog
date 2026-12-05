@@ -545,8 +545,11 @@ void ticks(lgfx::LGFXBase &g, int x, int y, int count, uint32_t color)
 {
     for (int i = 0; i < count; i++) {
         const int ox = x + i * 6;
-        g.drawWideLine(ox, y + 4, ox + 3, y + 8, 1.0f, rgb(g, color));
-        g.drawWideLine(ox + 3, y + 8, ox + 9, y, 1.0f, rgb(g, color));
+        // two passes a pixel apart for a bold stroke (drawWideLine resets the clip rectangle)
+        for (int d = 0; d < 2; d++) {
+            g.drawLine(ox + d, y + 4, ox + 3 + d, y + 8, rgb(g, color));
+            g.drawLine(ox + 3 + d, y + 8, ox + 9 + d, y, rgb(g, color));
+        }
     }
 }
 
