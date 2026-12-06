@@ -1,0 +1,84 @@
+name: Build Heltec V4 HP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [heltec-v4-tuned]
+    paths:
+      - "src/**"
+      - "variants/esp32s3/heltec_v4/**"
+      - ".github/workflows/heltec-v4-hp.yml"
+
+permissions:
+  contents: write # to publish each build as a release
+
+concurrency:
+  group: heltec-v4-hp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio/.cache
+          key: pio-heltec-v4-hp-${{ hashFiles('platformio.ini', 'variants/esp32*/**/*.ini') }}
+      - run: pip install platformio==6.2.0
+      # pioarduino core 6.2.0.post1 fails the platform's own ">=6.2.0" check: pioarduino/platform-espressif32#563
+      - name: Hold pioarduino core at 6.2.0
+        run: |
+          echo "pioarduino==6.2.0" > "$RUNNER_TEMP/constraints.txt"
+          echo "UV_CONSTRAINT=$RUNNER_TEMP/constraints.txt" >> "$GITHUB_ENV"
+      - name: Build firmware
+        shell: bash
+        run: set -o pipefail; pio run -e heltec-v4-hp 2>&1 | tee build.log
+      - name: Summarise build errors
+        if: failure()
+        shell: bash
+        run: |
+          [ -f build.log ] || exit 0
+          msg=$( { grep -E -A3 'error:|Error:|undefined reference|region .* overflowed' build.log | head -n 60; } )
+          msg=${msg//'%'/'%25'}; msg=${msg//$'\r'/'%0D'}; msg=${msg//$'\n'/'%0A'}
+          echo "::error title=Build errors::$msg"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heltec-v4-hp
+          path: .pio/build/heltec-v4-hp/*.bin
+          if-no-files-found: error
+      - name: Publish release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir=.pio/build/heltec-v4-hp
+          update=$(find "$dir" -maxdepth 1 -name 'firmware-*.bin' ! -name '*.factory.bin' | head -n 1)
+          factory=$(find "$dir" -maxdepth 1 -name 'firmware-*.factory.bin' | head -n 1)
+          [ -n "$update" ] && [ -n "$factory" ] || { echo "::error title=Release::firmware files not found"; exit 1; }
+          version=$(basename "$update" .bin); version=${version#firmware-heltec-v4-hp-}
+          tag="heltec-v4-hp-$version-${GITHUB_SHA::7}"
+          cat > notes.md <<NOTES
+          Heltec V4 high-performance build from ${GITHUB_SHA::7}. Unofficial; not supported by the Meshtastic project.
+          For powered nodes: CPU held at 240 MHz, -O2, 8 MHz LoRa SPI, V4.3 LNA kept in circuit during sleep.
+          Also: V4.2 RSSI/noise floor corrected, WiFi status and IP on the Home screen.
+
+          **Which file**
+          - Node already runs Meshtastic: \`$(basename "$update")\` at **0x10000** (settings are kept)
+          - Other firmware, or not sure: **Erase Flash**, then \`$(basename "$factory")\` at **0x0**
+
+          **How**
+          1. Open https://espressif.github.io/esptool-js/ in Chrome or Edge.
+          2. Hold BOOT while plugging the V4 in by USB, then click **Connect**.
+          3. Add the file at the address above, click **Program**, then press RST.
+          4. Settings: power saving off, LoRa TX power 0 (max), FEM LNA mode AUTO.
+          NOTES
+          sed -i 's/^          //' notes.md
+          gh release create "$tag" "$update" "$factory" --target "$GITHUB_SHA" --title "Heltec V4 HP $version (${GITHUB_SHA::7})" \
+            --notes-file notes.md --prerelease --latest=false
