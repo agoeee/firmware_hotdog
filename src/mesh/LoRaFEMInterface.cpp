@@ -19,6 +19,10 @@ static constexpr uint32_t LNA_AUTO_STATE_MAGIC = 0x4C4E4131; // "LNA1"
 static constexpr int16_t KCT8103L_LNA_GAIN_DB = 23;
 static constexpr uint32_t KCT8103L_LNA_SETTLE_US = 1000;
 
+// GC1109 (Heltec V4.2) RX LNA is always in circuit when the chip is enabled: 17 dB gain per datasheet.
+// Without this, V4.2 reports RSSI and noise floor ~17 dB hotter than a V4.3 or a bare SX1262 node.
+static constexpr int16_t GC1109_LNA_GAIN_DB = 17;
+
 // BQ35LORA900V1M discrete LNA on Station G3 (measured 11-12 dB rise at a noise-limited site)
 static constexpr int16_t STATION_G3_LNA_GAIN_DB = 12;
 static constexpr uint32_t STATION_G3_LNA_SETTLE_US = 1000;
@@ -115,6 +119,7 @@ void LoRaFEMInterface::init(void)
         digitalWrite(LORA_GC1109_PA_EN, HIGH);
         pinMode(LORA_GC1109_PA_TX_EN, OUTPUT);
         digitalWrite(LORA_GC1109_PA_TX_EN, LOW);
+        lna_fixed_gain_db = GC1109_LNA_GAIN_DB;
     } else {
         fem_type = OTHER_FEM_TYPES;
     }
@@ -218,6 +223,7 @@ void LoRaFEMInterface::setTxModeEnable(void)
 
 #ifdef HELTEC_V4
     if (fem_type == GC1109_PA) {
+        enableFEMPower(); // no-op when already on; guards against anything having dropped the Vfem rail
         digitalWrite(LORA_GC1109_PA_EN, HIGH);    // CSD=1: Chip enabled
         digitalWrite(LORA_GC1109_PA_TX_EN, HIGH); // CPS: 1=full PA, 0=bypass (for RX, CPS is don't care)
     } else if (fem_type == KCT8103L_PA) {
@@ -250,6 +256,7 @@ void LoRaFEMInterface::setRxModeEnable(void)
 
 #ifdef HELTEC_V4
     if (fem_type == GC1109_PA) {
+        enableFEMPower();
         digitalWrite(LORA_GC1109_PA_EN, HIGH); // CSD=1: Chip enabled
         digitalWrite(LORA_GC1109_PA_TX_EN, LOW);
     } else if (fem_type == KCT8103L_PA) {
@@ -287,7 +294,12 @@ void LoRaFEMInterface::setRxModeEnableWhenMCUSleep(void)
     } else if (fem_type == KCT8103L_PA) {
         digitalWrite(LORA_KCT8103L_PA_CSD, HIGH);
         rtc_gpio_hold_en((gpio_num_t)LORA_KCT8103L_PA_CSD);
+#ifdef FEM_LNA_DURING_MCU_SLEEP
+        // Opt-in: keep the LNA path the AUTO/config decision chose, trading some sleep current for RX sensitivity
+        digitalWrite(LORA_KCT8103L_PA_CTX, lna_enabled ? LOW : HIGH);
+#else
         digitalWrite(LORA_KCT8103L_PA_CTX, HIGH); // RX bypass while MCU sleeps
+#endif
         rtc_gpio_hold_en((gpio_num_t)LORA_KCT8103L_PA_CTX);
     }
 #elif defined(USE_GC1109_PA)

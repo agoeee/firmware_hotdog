@@ -30,7 +30,8 @@ class LoRaFEMInterface
     /** Persist the AUTO decision if it differs from the saved one, so a reboot starts from it; call outside the radio lock */
     void saveLnaAutoDecision(void);
     /** Gain ahead of the radio that its RSSI includes; subtract it to refer a reading to the antenna */
-    int16_t getRxLnaGainDb(void) { return (lna_can_control && lna_enabled) ? lna_gain_db : 0; }
+    // A FEM whose LNA cannot be switched (GC1109) still has it in the RX path, so its fixed gain is subtracted too
+    int16_t getRxLnaGainDb(void) { return lna_can_control ? (lna_enabled ? lna_gain_db : 0) : lna_fixed_gain_db; }
     int8_t powerConversion(int8_t loraOutputPower);
     bool isLnaCanControl(void) { return lna_can_control; }
 
@@ -43,6 +44,7 @@ class LoRaFEMInterface
     uint8_t lna_pin = 0;
     uint8_t lna_on_level = LOW;
     int16_t lna_gain_db = 0;
+    int16_t lna_fixed_gain_db = 0; // always-in LNA gain for FEMs without LNA control
     uint32_t lna_settle_us = 0;
     bool lna_auto = false;
     LnaAutoSelector lna_auto_selector;

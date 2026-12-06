@@ -81,6 +81,13 @@ RTC_DATA_ATTR int bootCount = 0;
  */
 void setCPUFast(bool on)
 {
+#if defined(ARCH_ESP32) && defined(HIGH_PERFORMANCE_CPU)
+    // High-performance builds hold the rated 240 MHz: faster crypto/routing/UI and shorter awake bursts,
+    // at roughly +20-30 mA versus the stock 80 MHz idle clock. Meant for USB/solar-powered nodes.
+    (void)on;
+    setCpuFrequencyMhz(240);
+    return;
+#endif
 #if defined(ARCH_ESP32) && HAS_WIFI && !HAS_TFT && !defined(T_LORA_PAGER) && !defined(T_DECK)
 
     if (isWifiAvailable()) {

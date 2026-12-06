@@ -28,6 +28,10 @@
 #ifdef COMPASS_SENSOR_DEBUG
 #include "motion/MotionSensor.h"
 #endif
+#if HAS_WIFI && !defined(ARCH_PORTDUINO)
+#include "mesh/wifi/WiFiAPClient.h"
+#include <WiFi.h>
+#endif
 #include <OLEDDisplay.h>
 #include <cstring>
 #include <gps/RTC.h>
@@ -1578,6 +1582,25 @@ void UIRenderer::drawDeviceFocused(OLEDDisplay *display, OLEDDisplayUiState *sta
         UIRenderer::drawStringWithEmotes(display, nameX, getTextPositions(display)[line++] + y, shortName, FONT_HEIGHT_SMALL, 1,
                                          false);
     }
+#if HAS_WIFI && !defined(ARCH_PORTDUINO)
+    // === WiFi status: shown only when WiFi is enabled, so BT-only nodes keep the stock layout ===
+    if (config.network.wifi_enabled && line <= 6) {
+        char wifiLine[32];
+        const wl_status_t ws = WiFi.status();
+        if (ws == WL_CONNECTED) {
+            snprintf(wifiLine, sizeof(wifiLine), "WiFi %s", WiFi.localIP().toString().c_str());
+        } else if (ws == WL_NO_SSID_AVAIL) {
+            snprintf(wifiLine, sizeof(wifiLine), "WiFi: SSID not found");
+        } else if (ws == WL_CONNECT_FAILED) {
+            snprintf(wifiLine, sizeof(wifiLine), "WiFi: failed");
+        } else {
+            snprintf(wifiLine, sizeof(wifiLine), "WiFi: connecting...");
+        }
+        textWidth = display->getStringWidth(wifiLine);
+        nameX = (SCREEN_WIDTH - textWidth) / 2;
+        display->drawString(nameX, getTextPositions(display)[line++] + yOffset + y, wifiLine);
+    }
+#endif
 #ifdef SHOW_STEP_COUNTER
     std::string stepsLine = "Steps: " + std::to_string(screen->steps);
     textWidth = UIRenderer::measureStringWithEmotes(display, stepsLine.c_str());
