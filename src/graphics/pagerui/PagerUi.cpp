@@ -278,6 +278,8 @@ class PagerUiThread : public concurrency::OSThread
             return 1000; // a wake runs the thread at once, so dark it only needs to tick over
 
         _app.tick(now);
+        if (const int id = _app.takeThemeRequest(); id >= 0)
+            pagerStoreTheme(id); // the lock-screen Easter egg: save it like a Settings change
         if (pagerui::themeId() != _theme) { // a new look: every pixel changes, so send the next frame whole
             _theme = pagerui::themeId();
             _fullFrame = true;

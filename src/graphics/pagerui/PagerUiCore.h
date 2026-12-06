@@ -77,6 +77,13 @@ class App
     bool animating() const;
     // A short message over whatever screen is showing, e.g. what a button shortcut did
     void say(const char *msg, uint32_t now) { _toast.say(msg, now); }
+    // A theme picked on the lock screen (the Wubb Easter egg), for the firmware to apply and save; -1 if none
+    int takeThemeRequest()
+    {
+        const int id = _themeRequest;
+        _themeRequest = -1;
+        return id;
+    }
 
   private:
     void open(Screen s);
@@ -96,6 +103,8 @@ class App
     uint32_t _hintStart = 0;
     Notice _toast;
     bool _hint = false;
+    char _typed[4] = {}; // the last letters typed on the lock screen
+    int _themeRequest = -1;
 };
 
 } // namespace pagerui

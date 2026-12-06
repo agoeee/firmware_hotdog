@@ -1,6 +1,7 @@
 #if defined(PAGER_UI)
 #include "PagerSettings.h"
 #include "PagerSettingsChoices.h"
+#include "PagerTheme.h"
 #include "PagerUiDraw.h"
 #include <math.h>
 #include <stdio.h>
@@ -140,7 +141,7 @@ template <size_t N> constexpr uint8_t count(const Choice (&)[N])
 constexpr Choice C_PRECISION[] = {{0, "Off"},      {32, "Precise"}, {19, "~45 m"},    {18, "~90 m"},
                                   {17, "~180 m"},  {16, "~365 m"},  {15, "~730 m"},   {14, "~1.5 km"},
                                   {13, "~2.9 km"}, {12, "~5.8 km"}, {11, "~11.7 km"}, {10, "~23.3 km"}};
-constexpr Choice C_THEME[] = {{0, "Hot dog"}, {1, "Black mamba"}};
+constexpr Choice C_THEME[] = {{THEME_HOTDOG, "Hot dog"}, {THEME_MAMBA, "Black mamba"}, {THEME_WUBB, "Wubb"}};
 constexpr Choice C_TEXT_SIZE[] = {{0, "Normal"}, {1, "Large"}};
 constexpr Choice C_SECONDARY_ROLE[] = {{0, "Disabled"}, {2, "Secondary"}};
 constexpr int PSK_NEW_128 = 100, PSK_NEW_256 = 101;
@@ -1092,6 +1093,8 @@ bool Settings::offered(const Field &f, int32_t v) const
         return v != meshtastic_Config_LoRaConfig_RegionCode_UNSET && v != meshtastic_Config_LoRaConfig_RegionCode_LORA_24;
     if (f.choices == C_DISPLAY_MODE)
         return v != meshtastic_Config_DisplayConfig_DisplayMode_COLOR; // turns Bluetooth off
+    if (f.choices == C_THEME)
+        return v != THEME_WUBB || themeId() == THEME_WUBB; // the Easter egg stays hidden until found
     return true;
 }
 

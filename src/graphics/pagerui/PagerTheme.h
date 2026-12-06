@@ -19,8 +19,9 @@ struct Theme {
     const char *cold;    // battery low
 };
 
-constexpr int THEME_COUNT = 2;
-enum ThemeId : uint8_t { THEME_HOTDOG = 0, THEME_MAMBA = 1 };
+constexpr int THEME_COUNT = 3;
+// THEME_WUBB is an Easter egg: type "wubb" on the lock screen; Settings lists it only while it is on
+enum ThemeId : uint8_t { THEME_HOTDOG = 0, THEME_MAMBA = 1, THEME_WUBB = 2 };
 
 const Theme &theme();
 void setTheme(int id); // also sets the palette every screen draws with

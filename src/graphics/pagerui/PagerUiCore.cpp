@@ -8,7 +8,9 @@
 #include "PagerSettings.h"
 #include "PagerTheme.h"
 #include "PagerUiDraw.h"
+#include <ctype.h>
 #include <math.h>
+#include <string.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -153,7 +155,21 @@ void App::input(Key k, char c)
         // Only a wheel press unlocks (Enter is the same event): keys get pressed in pockets.
         if (k == Key::Press)
             goHome();
-        else {
+        else if (k == Key::Char) {
+            // Typing "wubb" toggles the Wubb theme; any other key just shows the unlock hint
+            memmove(_typed, _typed + 1, sizeof(_typed) - 1);
+            _typed[sizeof(_typed) - 1] = (char)tolower((unsigned char)c);
+            if (memcmp(_typed, "wubb", 4) == 0) {
+                memset(_typed, 0, sizeof(_typed));
+                const bool on = themeId() != THEME_WUBB;
+                _themeRequest = on ? THEME_WUBB : THEME_HOTDOG;
+                setTheme(_themeRequest); // show it now; the firmware saves it
+                _toast.say(on ? "the McDonald's unlocked" : "wubb off", _now);
+            } else {
+                _hint = true;
+                _hintStart = _now;
+            }
+        } else {
             _hint = true;
             _hintStart = _now;
         }

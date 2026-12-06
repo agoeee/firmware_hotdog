@@ -1,6 +1,7 @@
 #include "PagerSettings.h"
 #include "PagerTheme.h"
 #include "Mamba.h"
+#include "Wubb.h"
 #include "PagerUiDraw.h"
 #include <assert.h>
 #include <stdio.h>
@@ -70,5 +71,31 @@ int main()
         c.fillScreen(0);
         drawMamba(c, 240, 170, ms, ms % 2);
     }
+    // Wubb: hidden until "wubb" is typed on the lock screen, which switches to it and asks the firmware to save it
+    setTheme(THEME_HOTDOG);
+    App w;
+    w.tick(t = 30000);
+    for (const char *p = "xwub"; *p; p++)
+        w.input(Key::Char, *p);
+    assert(themeId() == THEME_HOTDOG && w.takeThemeRequest() == -1 && w.screen() == Screen::Lock);
+    w.input(Key::Char, 'B'); // case doesn't matter
+    assert(themeId() == THEME_WUBB && ACCENT == 0xff7a3d && w.takeThemeRequest() == THEME_WUBB);
+    assert(w.takeThemeRequest() == -1); // taken once
+    w.tick(t += 1000);
+    w.drawFrame(c);
+    save("th_wubb_lock.ppm");
+    w.model.unread = 1;
+    w.tick(t += 700);
+    w.drawFrame(c);
+    save("th_wubb_excited.ppm");
+    for (const char *p = "wubb"; *p; p++) // typing it again turns it off
+        w.input(Key::Char, *p);
+    assert(themeId() == THEME_HOTDOG && w.takeThemeRequest() == THEME_HOTDOG);
+    setTheme(THEME_WUBB);
+    for (uint32_t ms = 0; ms < 20000; ms += 37) {
+        c.fillScreen(0);
+        drawWubb(c, 240, 170, ms, ms % 2);
+    }
+    setTheme(THEME_HOTDOG);
     puts("theme checks passed");
 }
