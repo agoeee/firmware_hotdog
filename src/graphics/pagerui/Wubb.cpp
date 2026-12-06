@@ -74,7 +74,7 @@ void drawWubb(lgfx::LGFXBase &g, int x, int ground, uint32_t ms, bool excited)
 
     // The wubb, clipped to his waistband at the right hip, swinging out to the side on the beat (in front of the arm)
     {
-        const int cx = x + 20, cy = hipY - 6;
+        const int cx = x + 0, cy = hipY - 0;
         const float swing = excited ? 0.8f + sinf(t * 12.0f) * 0.45f : 0.75f + beat * 0.25f; // radians out from straight down
         const int len = 22;
         const int ex = cx + (int)(sinf(swing) * len), ey = cy + (int)(cosf(swing) * len);
