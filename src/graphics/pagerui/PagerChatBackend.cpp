@@ -63,6 +63,41 @@ float snrFloor()
     return -2.5f * (sf - 4);
 }
 
+pagerui::HuntLog *huntLog;
+
+// Notes a packet for Signal Hunt: who transmitted it (the sender if direct, else the relay) and how it arrived
+void huntHeard(const meshtastic_MeshPacket &p)
+{
+    pagerui::HuntSample s;
+    s.at = millis();
+    s.from = p.from;
+    s.snr = p.rx_snr;
+    s.rssi = (int16_t)p.rx_rssi;
+    s.hops = p.hop_start && p.hop_start >= p.hop_limit ? (int8_t)(p.hop_start - p.hop_limit) : -1;
+    s.tx = p.relay_node ? p.relay_node : s.hops == 0 ? (uint8_t)(p.from & 0xFF) : 0;
+    pagerHuntLog().floor = snrFloor();
+    pagerHuntLog().add(s);
+}
+
+// A traceroute answer: how well the far end heard us, and we heard the hop before us
+void huntTraceReply(const meshtastic_MeshPacket &p)
+{
+    meshtastic_RouteDiscovery r = meshtastic_RouteDiscovery_init_zero;
+    if (!pb_decode_from_bytes(p.decoded.payload.bytes, p.decoded.payload.size, &meshtastic_RouteDiscovery_msg, &r))
+        return;
+    pagerui::HuntPing ping;
+    ping.num = p.from;
+    ping.at = millis();
+    ping.hopsOut = r.route_count;
+    ping.hopsBack = r.route_back_count;
+    ping.down = p.rx_snr;
+    if (r.route_count < r.snr_towards_count && r.snr_towards[r.route_count] != INT8_MIN) {
+        ping.up = r.snr_towards[r.route_count] / 4.0f;
+        ping.hasUp = true;
+    }
+    pagerHuntLog().ping(ping);
+}
+
 void heard(float snr, int rssi)
 {
     const float margin = snr - snrFloor();
@@ -112,11 +147,16 @@ class MeshDogModule : public SinglePortModule
     // Sees every packet: notes the signal of those heard over our radio, and wants only delivery receipts
     bool wantPacket(const meshtastic_MeshPacket *p) override
     {
-        if (p->has_rx_rssi && !p->via_mqtt && !isFromUs(p))
+        if (p->has_rx_rssi && !p->via_mqtt && !isFromUs(p)) {
             heard(p->rx_snr, p->rx_rssi);
+            huntHeard(*p);
+        }
         if (p->which_payload_variant == meshtastic_MeshPacket_decoded_tag &&
-            p->decoded.portnum == meshtastic_PortNum_TRACEROUTE_APP && p->decoded.request_id && isToUs(p))
+            p->decoded.portnum == meshtastic_PortNum_TRACEROUTE_APP && p->decoded.request_id && isToUs(p)) {
             pagerTraceReply(*p);
+            if (!p->via_mqtt)
+                huntTraceReply(*p);
+        }
         return p->which_payload_variant == meshtastic_MeshPacket_decoded_tag &&
                p->decoded.portnum == meshtastic_PortNum_ROUTING_APP && p->decoded.request_id && isToUs(p);
     }
@@ -499,6 +539,15 @@ void pagerChatFlush()
 {
     if (store && savedVersion != store->version())
         save();
+}
+
+pagerui::HuntLog &pagerHuntLog()
+{
+    if (!huntLog) { // PSRAM has room to spare
+        void *mem = heap_caps_malloc(sizeof(pagerui::HuntLog), MALLOC_CAP_SPIRAM);
+        huntLog = mem ? new (mem) pagerui::HuntLog() : new pagerui::HuntLog();
+    }
+    return *huntLog;
 }
 
 int pagerSignalBars(float *snr, int *rssi)

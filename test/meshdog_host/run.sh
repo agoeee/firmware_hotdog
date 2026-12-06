@@ -30,9 +30,9 @@ if [ ! -f "$LIB/.done" ]; then
 	touch "$LIB/.done"
 fi
 SRC=("$R"/PagerSettings.cpp "$R"/PagerNodes.cpp "$R"/PagerChat.cpp "$R"/PagerMap.cpp "$R"/PagerUiCore.cpp "$R"/Hotdog.cpp
-	"$R"/Mamba.cpp "$R"/PagerTheme.cpp)
+	"$R"/Mamba.cpp "$R"/PagerTheme.cpp "$R"/PagerHunt.cpp)
 TESTS=("$@")
-[ ${#TESTS[@]} -eq 0 ] && TESTS=(core theme map chat nodes settings)
+[ ${#TESTS[@]} -eq 0 ] && TESTS=(core theme map chat nodes settings hunt)
 cd "$OUT"
 cp "$HERE/tile.png" .
 fail=0

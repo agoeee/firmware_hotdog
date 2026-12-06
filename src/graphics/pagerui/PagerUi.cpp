@@ -9,6 +9,7 @@
 #include "NodeDB.h"
 #include "PagerAdmin.h"
 #include "PagerChatBackend.h"
+#include "PagerHunt.h"
 #include "PagerMap.h"
 #include "PagerNodesBackend.h"
 #include "PagerSettings.h"
@@ -229,6 +230,7 @@ class PagerUiThread : public concurrency::OSThread
         _app.nodes = inPsram<pagerui::Nodes>(pagerNodesBackend());
         _app.chats = inPsram<pagerui::Chats>(pagerChatStore(), pagerChatBackend());
         _app.map = makeMap();
+        _app.hunt = inPsram<pagerui::Hunt>(pagerHuntLog(), pagerNodesBackend());
         if (inputBroker)
             _inputObserver.observe(inputBroker);
         if (textMessageModule)
@@ -252,6 +254,8 @@ class PagerUiThread : public concurrency::OSThread
         // Clamped, so an "always on" setting does not overflow into a short timeout
         // (and 10 minutes when unset, whatever the role: routers default to 1 s for screens nobody watches)
         const uint32_t timeoutMs = Default::getConfiguredOrDefaultMs(config.display.screen_on_secs, 10 * 60);
+        if (_awake && _app.screen() == pagerui::Screen::Hunt)
+            _lastActivity = now; // Signal Hunt is read while walking, hands off the keys
         if (_awake && !_app.model.pairingPin[0] && Throttle::hasElapsed(_lastActivity, timeoutMs))
             sleepScreen();
 
@@ -265,6 +269,10 @@ class PagerUiThread : public concurrency::OSThread
         if (pagerChatStore().version() != _chatVersion) { // a message, or a delivery receipt
             _chatVersion = pagerChatStore().version();
             _dirty = true;
+        }
+        if (pagerHuntLog().version() != _huntVersion) { // a packet heard, for Signal Hunt
+            _huntVersion = pagerHuntLog().version();
+            _dirty |= _app.screen() == pagerui::Screen::Hunt;
         }
         if (!_awake)
             return 1000; // a wake runs the thread at once, so dark it only needs to tick over
@@ -602,6 +610,7 @@ class PagerUiThread : public concurrency::OSThread
     CallbackObserver<PagerUiThread, void *> _rebootObserver{this, &PagerUiThread::onReboot};
     CallbackObserver<PagerUiThread, void *> _lightSleepObserver{this, &PagerUiThread::onLightSleep};
     uint32_t _chatVersion = 0;
+    uint32_t _huntVersion = 0;
     CallbackObserver<PagerUiThread, const InputEvent *> _inputObserver{this, &PagerUiThread::onInput};
     CallbackObserver<PagerUiThread, const meshtastic_MeshPacket *> _textObserver{this, &PagerUiThread::onText};
     uint32_t _lastActivity = 0;

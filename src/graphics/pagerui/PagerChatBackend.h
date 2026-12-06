@@ -2,6 +2,7 @@
 #pragma once
 #if defined(PAGER_UI)
 #include "PagerChat.h"
+#include "PagerHunt.h"
 #include "meshtastic/mesh.pb.h"
 
 pagerui::ChatStore &pagerChatStore(); // created and loaded from flash on first use
@@ -13,4 +14,6 @@ void pagerChatStopSaving(); // a factory reset is wiping flash: write nothing mo
 uint32_t pagerChatSaves(); // history writes since boot                                  // save now, before power goes
 // Bars (1-4) for how well the radio hears the mesh lately, or -1 if nothing heard. Optionally the last SNR and RSSI.
 int pagerSignalBars(float *snr = nullptr, int *rssi = nullptr);
+// Every packet heard over the radio lately, for the Signal Hunt screen.
+pagerui::HuntLog &pagerHuntLog();
 #endif

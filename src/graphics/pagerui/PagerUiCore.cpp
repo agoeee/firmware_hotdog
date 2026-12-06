@@ -2,6 +2,7 @@
 #include "PagerUiCore.h"
 #include "Hotdog.h"
 #include "PagerChat.h"
+#include "PagerHunt.h"
 #include "PagerMap.h"
 #include "PagerNodes.h"
 #include "PagerSettings.h"
@@ -15,9 +16,9 @@ namespace pagerui
 {
 namespace
 {
-constexpr int CARDS = 4;
-const char *const TITLES[CARDS] = {"MESSAGES", "NODES", "MAP", "SETTINGS"};
-const Screen TARGETS[CARDS] = {Screen::Messages, Screen::Nodes, Screen::Map, Screen::Settings};
+constexpr int CARDS = 5;
+const char *const TITLES[CARDS] = {"MESSAGES", "NODES", "MAP", "SIGNAL", "SETTINGS"};
+const Screen TARGETS[CARDS] = {Screen::Messages, Screen::Nodes, Screen::Map, Screen::Hunt, Screen::Settings};
 
 } // namespace
 
@@ -94,6 +95,8 @@ void App::open(Screen s)
         nodes->open();
     if (s == Screen::Map && map)
         map->open();
+    if (s == Screen::Hunt && hunt)
+        hunt->open();
 }
 
 void App::input(Key k, char c)
@@ -127,6 +130,11 @@ void App::input(Key k, char c)
     }
     if (_screen == Screen::Messages && chats && k != Key::Button) {
         if (!chats->input(k, c, _now))
+            goHome();
+        return;
+    }
+    if (_screen == Screen::Hunt && hunt && k != Key::Button) {
+        if (!hunt->input(k, c, _now))
             goHome();
         return;
     }
@@ -167,6 +175,8 @@ void App::input(Key k, char c)
                 open(Screen::Nodes);
             else if (c == 'g')
                 open(Screen::Map);
+            else if (c == 'h')
+                open(Screen::Hunt);
             else if (c == 's')
                 open(Screen::Settings);
             else if (c == 'l')
@@ -197,7 +207,8 @@ bool App::animating() const
            (_screen == Screen::Settings && settings && settings->animating(_now)) ||
            (_screen == Screen::Nodes && nodes && nodes->animating(_now)) ||
            (_screen == Screen::Messages && chats && chats->animating(_now)) ||
-           (_screen == Screen::Map && map && map->animating(_now));
+           (_screen == Screen::Map && map && map->animating(_now)) ||
+           (_screen == Screen::Hunt && hunt && hunt->animating(_now));
 }
 
 void App::drawFrame(lgfx::LGFX_Sprite &g)
@@ -360,6 +371,8 @@ void App::drawCard(lgfx::LGFXBase &g, int k)
         snprintf(sub, sizeof(sub), "%u known", (unsigned)model.nodesTotal);
     } else if (TARGETS[idx] == Screen::Map) {
         snprintf(sub, sizeof(sub), "who is where");
+    } else if (TARGETS[idx] == Screen::Hunt) {
+        snprintf(sub, sizeof(sub), "find dead zones");
     } else {
         snprintf(sub, sizeof(sub), "all settings");
     }
@@ -393,6 +406,10 @@ void App::drawPage(lgfx::LGFXBase &g)
     }
     if (_screen == Screen::Map && map) {
         map->draw(g, _now);
+        return;
+    }
+    if (_screen == Screen::Hunt && hunt) {
+        hunt->draw(g, _now);
         return;
     }
     // A screen whose component the firmware did not provide

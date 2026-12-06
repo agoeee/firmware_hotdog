@@ -61,7 +61,7 @@ int main()
     assert(a.screen() == Screen::Home);
     shot(a, "home.ppm", 5000);
     a.input(Key::Prev);
-    assert(a.selected() == 3 && a.animating()); // wraps to the last of four cards
+    assert(a.selected() == 4 && a.animating()); // wraps to the last of five cards
     for (int t = 5000; t < 7000; t += 30)
         a.tick(t);
     assert(!a.animating());
