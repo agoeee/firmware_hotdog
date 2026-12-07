@@ -10,6 +10,7 @@
 #include "PagerAdmin.h"
 #include "PagerChatBackend.h"
 #include "PagerTheme.h"
+#include "PagerSd.h"
 #include "PagerUi.h"
 #include "Power.h"
 #include "input/cardKbI2cImpl.h"
@@ -94,8 +95,25 @@ class FirmwareSettings : public pagerui::SettingsBackend
         return rebootAtMsec != 0 && rebootAtMsec != before;
     }
 
+    const char *actionNote() override { return _note[0] ? _note : nullptr; }
+
     void action(int id) override
     {
+        _note[0] = 0;
+        // The SD card's own: done here, without an admin message (restore then restores the copy it made)
+        if (id == pagerui::ACT_SD_BACKUP) {
+            pagerSdBackup(_note, sizeof(_note));
+            return;
+        }
+        if (id == pagerui::ACT_SD_EXPORT) {
+            pagerSdExportChats(_note, sizeof(_note));
+            return;
+        }
+        if (id == pagerui::ACT_SD_RESTORE) {
+            if (!pagerSdRestore(_note, sizeof(_note)))
+                return;
+            id = pagerui::ACT_RESTORE;
+        }
         meshtastic_AdminMessage &m = message();
         switch (id) {
         case pagerui::ACT_REBOOT:
@@ -269,6 +287,7 @@ class FirmwareSettings : public pagerui::SettingsBackend
     static bool send(const meshtastic_AdminMessage &m) { return deliver(m, true); }
 
   private:
+    char _note[64] = "";
     // Static: these are large, and the admin handlers below this call are already heavy on the stack
     static meshtastic_AdminMessage &message()
     {

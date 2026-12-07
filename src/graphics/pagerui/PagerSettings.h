@@ -127,6 +127,9 @@ enum ActionId : int {
     ACT_REMOVE_BACKUP,
     ACT_FACTORY_CONFIG,
     ACT_FACTORY_DEVICE,
+    ACT_SD_BACKUP,
+    ACT_SD_RESTORE,
+    ACT_SD_EXPORT,
 };
 enum InfoId : int {
     INFO_FIRMWARE = 1,
@@ -165,6 +168,8 @@ class SettingsBackend
     // Sends what differs. Returns true if the device restarts to apply it. Sets msg on failure.
     virtual bool apply(const Staged &live, const Staged &staged, char *msg, size_t n) = 0;
     virtual void action(int id) = 0;
+    // What the last action did, for actions that can say (an SD card missing, say); nullptr: just "sent"
+    virtual const char *actionNote() { return nullptr; }
     virtual void info(int id, char *buf, size_t n) = 0;
     virtual void randomBytes(uint8_t *buf, size_t n) = 0;
 };

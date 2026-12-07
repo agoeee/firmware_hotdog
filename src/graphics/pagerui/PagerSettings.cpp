@@ -570,6 +570,9 @@ const Field F_MAINT[] = {
     F_ACT("Back up settings", ACT_BACKUP).ask().note("to internal flash"),
     F_ACT("Restore backup", ACT_RESTORE).ask().note("restarts"),
     F_ACT("Delete backup", ACT_REMOVE_BACKUP).ask(),
+    F_ACT("Back up to SD card", ACT_SD_BACKUP).ask().note("settings, channels and keys"),
+    F_ACT("Restore from SD card", ACT_SD_RESTORE).ask().note("restarts"),
+    F_ACT("Export chats to SD card", ACT_SD_EXPORT).note("as chats.txt"),
     F_ACT("Clear node list", ACT_NODEDB_RESET).ask().note("keeps favourites"),
     F_ACT("Reset settings", ACT_FACTORY_CONFIG).ask().note("keeps keys and node list"),
     F_ACT("Factory reset", ACT_FACTORY_DEVICE).ask().note("erases everything, new keys"),
@@ -1216,6 +1219,8 @@ void Settings::activate(uint32_t now)
             _mode = Mode::Confirm;
         } else {
             _backend.action((int)f.hi);
+            if (const char *note = _backend.actionNote())
+                _notice.say(note, now);
         }
         break;
     case FK::Info:
@@ -1296,7 +1301,8 @@ bool Settings::input(Key k, char c, uint32_t now)
         if (k == Key::Press) {
             _mode = Mode::Browse;
             _backend.action((int)_confirmField->hi);
-            _notice.say("sent", now);
+            const char *note = _backend.actionNote();
+            _notice.say(note ? note : "sent", now);
         } else if (k == Key::Back || k == Key::Cancel) {
             _mode = Mode::Browse;
         }
