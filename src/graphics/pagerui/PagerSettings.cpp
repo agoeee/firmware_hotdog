@@ -143,6 +143,7 @@ constexpr Choice C_PRECISION[] = {{0, "Off"},      {32, "Precise"}, {19, "~45 m"
                                   {13, "~2.9 km"}, {12, "~5.8 km"}, {11, "~11.7 km"}, {10, "~23.3 km"}};
 constexpr Choice C_THEME[] = {{THEME_HOTDOG, "Hot dog"}, {THEME_MAMBA, "Black mamba"}, {THEME_WUBB, "Wubb"}};
 constexpr Choice C_TEXT_SIZE[] = {{0, "Normal"}, {1, "Large"}};
+constexpr Choice C_KEYBOARD_LIGHT[] = {{0, "Off"}, {1, "On"}, {2, "While typing"}};
 constexpr Choice C_SECONDARY_ROLE[] = {{0, "Disabled"}, {2, "Secondary"}};
 constexpr int PSK_NEW_128 = 100, PSK_NEW_256 = 101;
 constexpr int PSK_KEEP = -1;
@@ -356,6 +357,7 @@ const Field F_DISPLAY[] = {
     F_ENUM("Compass orientation", config.display.compass_orientation, C_COMPASS),
     F_BOOL("Bold heading", config.display.heading_bold),
     F_BOOL("Wake on tap or motion", config.display.wake_on_tap_or_motion),
+    F_ENUM("Keyboard light", uiKeyboardLight, C_KEYBOARD_LIGHT).note("Alt+Space switches it too"),
     F_ENUM("Display mode", config.display.displaymode, C_DISPLAY_MODE),
     F_ENUM("OLED type", config.display.oled, C_OLED),
 };

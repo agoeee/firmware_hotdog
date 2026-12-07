@@ -3,6 +3,7 @@
 #if defined(PAGER_UI)
 #include "NodeDB.h"
 #include "PagerPower.h"
+#include "input/cardKbI2cImpl.h"
 #include "main.h"
 #include <Arduino.h>
 #if HAS_WIFI
@@ -11,7 +12,6 @@
 
 namespace
 {
-uint32_t savedKeyboardLight = 0; // backlight duty when the screen went dark
 bool dark = false;
 } // namespace
 
@@ -20,17 +20,9 @@ void pagerPowerScreen(bool lit)
     if (lit == !dark)
         return;
     dark = !lit;
-#ifdef KB_BL_PIN
-    // The keyboard backlight stays on until toggled; nobody sees it with the screen dark
-    if (dark) {
-        savedKeyboardLight = ledcRead(KB_BL_PIN);
-        if (savedKeyboardLight)
-            ledcWrite(KB_BL_PIN, 0);
-    } else if (savedKeyboardLight) {
-        ledcWrite(KB_BL_PIN, savedKeyboardLight);
-        savedKeyboardLight = 0;
-    }
-#endif
+    // The keyboard light follows the screen, as it does with the standard UI (Screen tells the keyboard)
+    if (cardKbI2cImpl)
+        cardKbI2cImpl->toggleBacklight(lit);
     // The UI is the only thing that needs 240 MHz; with the screen dark the mesh, Bluetooth and the
     // sensors run happily at 80 (the APB clock, and with it SPI, I2C and UART, stays at 80 MHz).
     // WiFi keeps full speed, as upstream does, for its stability.

@@ -29,6 +29,7 @@ struct Staged {
     meshtastic_Position fixed; // used while config.position.fixed_position is on
     uint8_t uiTheme;           // MeshDog's own: the look, applied without a restart
     uint8_t uiLargeText;       // MeshDog's own: 1 for large text
+    uint8_t uiKeyboardLight;   // the device UI config's keyboard light: off, on, while typing
 };
 
 enum class FK : uint8_t {

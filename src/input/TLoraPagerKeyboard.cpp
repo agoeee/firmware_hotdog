@@ -80,8 +80,8 @@ TLoraPagerKeyboard::TLoraPagerKeyboard()
 void TLoraPagerKeyboard::reset(void)
 {
     TCA8418KeyboardBase::reset();
-    pinMode(KB_BL_PIN, OUTPUT);
-    digitalWrite(KB_BL_PIN, LOW);
+    // No pinMode here: on Arduino-ESP32 3.x it detaches the pin from the LEDC channel the constructor
+    // attached, and every later ledcWrite then fails, so the light never came on. A zero duty is off.
     setBacklight(false);
 }
 

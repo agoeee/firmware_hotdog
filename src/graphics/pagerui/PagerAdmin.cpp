@@ -11,6 +11,7 @@
 #include "PagerChatBackend.h"
 #include "PagerTheme.h"
 #include "PagerUi.h"
+#include "input/cardKbI2cImpl.h"
 #include "PowerStatus.h"
 #include "SPILock.h"
 #include "SafeFile.h"
@@ -67,6 +68,7 @@ class FirmwareSettings : public pagerui::SettingsBackend
         out.fixed.altitude = localPosition.altitude;
         out.uiTheme = (uint8_t)pagerui::themeId();
         out.uiLargeText = pagerui::largeText ? 1 : 0;
+        out.uiKeyboardLight = (uint8_t)uiconfig.keyboard_backlight;
     }
 
     bool apply(const Staged &live, const Staged &st, char *msg, size_t n) override
@@ -75,6 +77,12 @@ class FirmwareSettings : public pagerui::SettingsBackend
             pagerStoreTheme(st.uiTheme);
         if (live.uiLargeText != st.uiLargeText)
             pagerStoreLargeText(st.uiLargeText != 0);
+        if (live.uiKeyboardLight != st.uiKeyboardLight) { // kept where Alt+Space keeps it
+            uiconfig.keyboard_backlight = (meshtastic_DeviceUIConfig_KeyboardBacklightMode)st.uiKeyboardLight;
+            nodeDB->saveProto("/prefs/uiconfig.proto", meshtastic_DeviceUIConfig_size, &meshtastic_DeviceUIConfig_msg, &uiconfig);
+            if (cardKbI2cImpl)
+                cardKbI2cImpl->toggleBacklight(true); // the screen is on: show the new mode now
+        }
         // Check everything encodes first, so a failure never leaves half the changes applied
         if (!send(live, st, false, msg, n))
             return false;
