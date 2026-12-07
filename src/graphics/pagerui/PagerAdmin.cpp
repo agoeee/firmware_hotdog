@@ -222,6 +222,9 @@ class FirmwareSettings : public pagerui::SettingsBackend
         case pagerui::INFO_DIAG_STACK:
             snprintf(buf, n, "%u bytes at the lowest", (unsigned)pagerStats.stackLeft);
             break;
+        case pagerui::INFO_DIAG_CLOCKS: // CPU now (80 MHz only with the screen dark), panel write clock
+            snprintf(buf, n, "CPU %u MHz, panel %u MHz", (unsigned)getCpuFrequencyMhz(), (unsigned)pagerPanelMhz());
+            break;
         case pagerui::INFO_DIAG_SAVES:
             snprintf(buf, n, "%u chat history writes since start", (unsigned)pagerChatSaves());
             break;

@@ -12,6 +12,7 @@
 #include "PagerHunt.h"
 #include "PagerMap.h"
 #include "PagerNodesBackend.h"
+#include "PagerPower.h"
 #include "PagerSettings.h"
 #include "PagerTheme.h"
 #include "PagerTiles.h"
@@ -91,7 +92,36 @@ class PagerPanel : public lgfx::LGFX_Device
         _panelInstance.setLight(&_light);
         setPanel(&_panelInstance);
     }
+
+    // Write clock for the next init(). The bus runs from the 80 MHz APB clock, so a request below 80 MHz
+    // lands on 40 MHz (the board's 75 MHz setting gives 40).
+    void setWriteFreq(uint32_t hz)
+    {
+        auto bus = _bus.config();
+        bus.freq_write = hz;
+        _bus.config(bus);
+    }
 };
+
+// Writes a pattern of hard edges and reads it back at the slow, safe read clock: true if every pixel
+// survived. Run with the backlight off, so nothing shows.
+bool panelPassesWriteTest(lgfx::LGFX_Device &p)
+{
+    constexpr int W = 64, H = 4;
+    static uint16_t sent[W * H], back[W * H];
+    uint32_t seed = 0x9E3779B9;
+    for (int i = 0; i < W * H; i++) {
+        seed = seed * 1664525 + 1013904223;
+        sent[i] = (i & 1) ? (uint16_t)(seed >> 16) : (i & 2 ? 0xFFFF : 0x0000); // full swings and noise
+    }
+    p.pushImage(0, 0, W, H, (lgfx::swap565_t *)sent);
+    p.readRect(0, 0, W, H, (lgfx::swap565_t *)back);
+    for (int i = 0; i < W * H; i++)
+        if (sent[i] != back[i])
+            return false;
+    return true;
+}
+uint32_t panelWriteMhz = 0; // what the panel ended up running at, for Diagnostics
 
 // Shared by the boot screen and the UI thread, so the panel is set up once.
 PagerPanel *sharedPanel;
@@ -105,10 +135,23 @@ void setupDisplay()
     sharedPanel = new PagerPanel();
     {
         concurrency::LockGuard guard(spiLock);
+        // Twice the board's clock if this panel takes it: every frame then goes out in half the time,
+        // and the bus it shares with the radio and SD card is free sooner. A write-and-read-back test
+        // decides; on any mismatch it falls back to the board's setting.
+        sharedPanel->setWriteFreq(80000000);
         sharedPanel->init();
+        sharedPanel->setBrightness(0);
+        panelWriteMhz = 80;
+        if (!panelPassesWriteTest(*sharedPanel)) {
+            LOG_WARN("PagerUi: panel garbles writes at 80 MHz, using the board's clock");
+            sharedPanel->setWriteFreq(SPI_FREQUENCY);
+            sharedPanel->init();
+            sharedPanel->setBrightness(0);
+            panelWriteMhz = SPI_FREQUENCY >= 80000000 ? 80 : 40;
+        }
+        LOG_INFO("PagerUi: panel writes at %u MHz", (unsigned)panelWriteMhz);
         // The panel's offset_rotation already gives landscape; 2 turns it upside down
         sharedPanel->setRotation(config.display.flip_screen ? 2 : 0);
-        sharedPanel->setBrightness(0);
         sharedPanel->fillScreen(0);
     }
     sharedCanvas = new lgfx::LGFX_Sprite(sharedPanel);
@@ -447,6 +490,7 @@ class PagerUiThread : public concurrency::OSThread
         _panel.sleep();
         _panelAsleep = true;
         _lit = false;
+        pagerPowerScreen(false);
     }
 
     // Power saving can put the chip into light sleep: go dark first rather than freeze lit
@@ -481,6 +525,7 @@ class PagerUiThread : public concurrency::OSThread
         _lastActivity = millis();
         if (!_awake) {
             _awake = true;
+            pagerPowerScreen(true); // full speed for drawing, keyboard light back
             _dirty = true;
             _fullFrame = true; // what the panel kept through sleep is not to be trusted
         }
@@ -592,14 +637,19 @@ class PagerUiThread : public concurrency::OSThread
         return 0;
     }
 
+  public:
+    void motionWake() { wake(); } // the device was picked up, with wake on motion set
+  private:
     int onText(const meshtastic_MeshPacket *p)
     {
         if (isFromUs(p) || p->decoded.emoji)
             return 0;
         pagerChatReceived(*p);
         _app.model.unread = pagerChatStore().unreadTotal();
-        if (!isMutedForPacket(*p))
+        if (!isMutedForPacket(*p)) {
             wake();
+            pagerHapticMessage(p->to == nodeDB->getNodeNum());
+        }
         _dirty = true;
         return 0;
     }
@@ -650,6 +700,17 @@ void pagerUiDeepSleep()
 {
     if (pagerUiThread)
         pagerUiThread->powerOff();
+}
+
+uint32_t pagerPanelMhz()
+{
+    return panelWriteMhz;
+}
+
+void pagerUiMotionWake()
+{
+    if (pagerUiThread)
+        pagerUiThread->motionWake();
 }
 
 void pagerUiEarlyInput()

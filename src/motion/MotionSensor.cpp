@@ -1,4 +1,7 @@
 #include "MotionSensor.h"
+#ifdef PAGER_UI
+#include "graphics/pagerui/PagerUi.h"
+#endif
 #include "FSCommon.h"
 #include "SPILock.h"
 #include "SafeFile.h"
@@ -409,6 +412,10 @@ void MotionSensor::followOrientation(float x, float y, float z)
 #if !MESHTASTIC_EXCLUDE_POWER_FSM
 void MotionSensor::wakeScreen()
 {
+#ifdef PAGER_UI
+    if (config.display.wake_on_tap_or_motion)
+        pagerUiMotionWake(); // MeshDog keeps its own screen timeout, apart from the power state machine
+#endif
     if (powerFSM.getState() == &stateDARK) {
         LOG_DEBUG("Motion wakeScreen detected");
         if (config.display.wake_on_tap_or_motion)

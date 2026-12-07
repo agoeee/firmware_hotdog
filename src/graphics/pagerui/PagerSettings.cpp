@@ -585,6 +585,7 @@ const Field F_DIAG[] = {
     F_INFO("Frames", INFO_DIAG_FPS),         F_INFO("Draw time", INFO_DIAG_DRAW),    F_INFO("Bus time", INFO_DIAG_BUS),
     F_INFO("Sent to panel", INFO_DIAG_DATA), F_INFO("Free RAM", INFO_DIAG_RAM),      F_INFO("Free PSRAM", INFO_DIAG_PSRAM),
     F_INFO("Stack left", INFO_DIAG_STACK),   F_INFO("Flash saves", INFO_DIAG_SAVES),
+    F_INFO("Clocks", INFO_DIAG_CLOCKS),
 };
 
 #define S_PAGE(title, arr)                                                                                                       \
