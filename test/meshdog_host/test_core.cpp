@@ -38,6 +38,29 @@ int main()
     a.model.nodesOnline = 12;
     assert(a.screen() == Screen::Lock);
     shot(a, "lock.ppm", 500);
+    // the battery line: charging, charged, time left, or the name when nothing is known
+    {
+        char l[48];
+        a.batteryLine(l, sizeof(l));
+        assert(!strcmp(l, "// meshdog"));
+        a.model.battery = 64;
+        a.model.charging = a.model.usb = true;
+        a.model.minutesToFull = 70;
+        a.batteryLine(l, sizeof(l));
+        assert(!strcmp(l, "// charging 64%, full in 1 h 10 min"));
+        shot(a, "lock_charging.ppm", 500);
+        a.model.charging = false;
+        a.model.battery = 100;
+        a.batteryLine(l, sizeof(l));
+        assert(!strcmp(l, "// charged"));
+        a.model.usb = false;
+        a.model.battery = 87;
+        a.model.minutesLeft = 380;
+        a.batteryLine(l, sizeof(l));
+        assert(!strcmp(l, "// about 6 h 20 min left"));
+        a.model.minutesLeft = a.model.minutesToFull = 0xFFFF;
+        shot(a, "lock.ppm", 500); // back to the plain lock screen for the day and night checks
+    }
     // daytime from 6 am to 6 pm: a different sky; unknown time stays night
     {
         static uint16_t night[480 * 222];
@@ -61,7 +84,7 @@ int main()
     assert(a.screen() == Screen::Home);
     shot(a, "home.ppm", 5000);
     a.input(Key::Prev);
-    assert(a.selected() == 4 && a.animating()); // wraps to the last of five cards
+    assert(a.selected() == 5 && a.animating()); // wraps to the last of six cards
     for (int t = 5000; t < 7000; t += 30)
         a.tick(t);
     assert(!a.animating());

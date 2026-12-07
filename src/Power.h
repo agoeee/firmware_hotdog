@@ -3,6 +3,17 @@
 #include "concurrency/OSThread.h"
 #include "configuration.h"
 
+// What a fuel gauge reports, where the board has one (the T-LoRa Pager's BQ27220)
+struct PowerGauge {
+    int16_t milliamps;       // average current: negative while discharging
+    uint16_t minutesToEmpty; // 65535 when not discharging
+    uint16_t minutesToFull;  // 65535 when not charging
+    uint16_t remainingMah, fullMah;
+    uint16_t health; // percent of design capacity
+};
+// False when there is no gauge, or it has not come up
+bool powerReadGauge(PowerGauge &g);
+
 #ifdef ARCH_ESP32
 // #include <driver/adc.h>
 #include <esp_adc/adc_cali.h>

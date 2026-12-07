@@ -2149,9 +2149,33 @@ class LipoCharger : public HasBatteryLevel
      */
     virtual int getBatteryPercent() override
     {
+#ifdef PAGER_UI
+        // The gauge counts charge in and out, so its percentage does not sag under load the way one read from
+        // voltage does. Trust it only while what it reports is plausible; until then the voltage curve is used.
+        if (bq) {
+            const uint16_t soc = bq->getStateOfCharge(), full = bq->getFullChargeCapacity(), mv = bq->getVoltage();
+            const bool plausible = soc <= 100 && full >= BQ27220_DESIGN_CAPACITY / 3 && full <= BQ27220_DESIGN_CAPACITY * 2 &&
+                                   !(soc == 0 && mv > 3600);
+            if (plausible)
+                return soc;
+        }
+#endif
         return -1;
-        // return bq->getChargePercent(); // don't use BQ27220 for battery percent,
-        // it is not calibrated
+        // return bq->getChargePercent(); // upstream does not use the BQ27220 for battery percent: not calibrated
+    }
+
+    // What the fuel gauge knows, for the pager UI; false without one
+    bool readGauge(PowerGauge &g)
+    {
+        if (!bq)
+            return false;
+        g.milliamps = bq->getAverageCurrent();
+        g.minutesToEmpty = bq->getTimeToEmpty();
+        g.minutesToFull = bq->getTimeToFull();
+        g.remainingMah = bq->getRemainingCapacity();
+        g.fullMah = bq->getFullChargeCapacity();
+        g.health = bq->getStateOfHealth();
+        return true;
     }
 
     /**
@@ -2189,6 +2213,11 @@ class LipoCharger : public HasBatteryLevel
 };
 
 LipoCharger lipoCharger;
+
+bool powerReadGauge(PowerGauge &g)
+{
+    return lipoCharger.readGauge(g);
+}
 
 /**
  * Init the Lipo battery charger

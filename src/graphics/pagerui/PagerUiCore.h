@@ -26,6 +26,9 @@ struct Model {
     int signal = -1;         // bars 1-4, -1 nothing heard lately
     int8_t hour = -1;        // local hour 0-23, -1 if the time is unknown (shows night)
     bool charging = false;
+    bool usb = false;                 // on a charger or a computer
+    uint16_t minutesLeft = 0xFFFF;    // on battery, from the fuel gauge; 0xFFFF unknown
+    uint16_t minutesToFull = 0xFFFF;  // while charging; 0xFFFF unknown
     bool gpsFix = false;
     bool btConnected = false;
     bool wifiConnected = false;
@@ -41,8 +44,9 @@ class Nodes;
 class Chats;
 class MapView;
 class Hunt;
+class Gps;
 
-enum class Screen : uint8_t { Lock, Home, Messages, Nodes, Map, Hunt, Settings };
+enum class Screen : uint8_t { Lock, Home, Messages, Nodes, Map, Hunt, Gps, Settings };
 
 // A rectangle of the screen that needs sending to the panel.
 struct Area {
@@ -65,6 +69,7 @@ class App
     Chats *chats = nullptr;       // conversations
     MapView *map = nullptr;       // node positions
     Hunt *hunt = nullptr;         // live signal, for finding dead zones
+    Gps *gps = nullptr;           // fix, satellites, position
 
     void input(Key k, char c = 0);
     void tick(uint32_t nowMs);
@@ -84,6 +89,8 @@ class App
         _themeRequest = -1;
         return id;
     }
+
+    void batteryLine(char *buf, size_t n) const; // the lock screen's charging or time-left line
 
   private:
     void open(Screen s);

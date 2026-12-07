@@ -11,6 +11,7 @@
 #include "PagerChatBackend.h"
 #include "PagerTheme.h"
 #include "PagerUi.h"
+#include "Power.h"
 #include "input/cardKbI2cImpl.h"
 #include "PowerStatus.h"
 #include "SPILock.h"
@@ -233,6 +234,24 @@ class FirmwareSettings : public pagerui::SettingsBackend
         case pagerui::INFO_DIAG_CLOCKS: // CPU now (80 MHz only with the screen dark), panel write clock
             snprintf(buf, n, "CPU %u MHz, panel %u MHz", (unsigned)getCpuFrequencyMhz(), (unsigned)pagerPanelMhz());
             break;
+        case pagerui::INFO_DIAG_BATTERY: // live draw from the fuel gauge: what the current settings cost
+        case pagerui::INFO_DIAG_BATTERY_HEALTH: {
+            PowerGauge g;
+            if (!powerReadGauge(g)) {
+                snprintf(buf, n, "no fuel gauge");
+            } else if (id == pagerui::INFO_DIAG_BATTERY_HEALTH) {
+                snprintf(buf, n, "%u of %u mAh, health %u%%", (unsigned)g.remainingMah, (unsigned)g.fullMah, (unsigned)g.health);
+            } else if (g.milliamps < 0 && g.minutesToEmpty != 0xFFFF) {
+                snprintf(buf, n, "using %d mA, %u h %u min left", -g.milliamps, (unsigned)(g.minutesToEmpty / 60),
+                         (unsigned)(g.minutesToEmpty % 60));
+            } else if (g.milliamps > 0 && g.minutesToFull != 0xFFFF) {
+                snprintf(buf, n, "charging %d mA, full in %u h %u min", g.milliamps, (unsigned)(g.minutesToFull / 60),
+                         (unsigned)(g.minutesToFull % 60));
+            } else {
+                snprintf(buf, n, "%d mA", g.milliamps);
+            }
+            break;
+        }
         case pagerui::INFO_DIAG_SAVES:
             snprintf(buf, n, "%u chat history writes since start", (unsigned)pagerChatSaves());
             break;

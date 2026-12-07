@@ -2,6 +2,7 @@
 #include "PagerUiCore.h"
 #include "Hotdog.h"
 #include "PagerChat.h"
+#include "PagerGps.h"
 #include "PagerHunt.h"
 #include "PagerMap.h"
 #include "PagerNodes.h"
@@ -18,9 +19,9 @@ namespace pagerui
 {
 namespace
 {
-constexpr int CARDS = 5;
-const char *const TITLES[CARDS] = {"MESSAGES", "NODES", "MAP", "SIGNAL", "SETTINGS"};
-const Screen TARGETS[CARDS] = {Screen::Messages, Screen::Nodes, Screen::Map, Screen::Hunt, Screen::Settings};
+constexpr int CARDS = 6;
+const char *const TITLES[CARDS] = {"MESSAGES", "NODES", "MAP", "GPS", "SIGNAL", "SETTINGS"};
+const Screen TARGETS[CARDS] = {Screen::Messages, Screen::Nodes, Screen::Map, Screen::Gps, Screen::Hunt, Screen::Settings};
 
 } // namespace
 
@@ -99,6 +100,8 @@ void App::open(Screen s)
         map->open();
     if (s == Screen::Hunt && hunt)
         hunt->open();
+    if (s == Screen::Gps && gps)
+        gps->open();
 }
 
 void App::input(Key k, char c)
@@ -137,6 +140,11 @@ void App::input(Key k, char c)
     }
     if (_screen == Screen::Hunt && hunt && k != Key::Button) {
         if (!hunt->input(k, c, _now))
+            goHome();
+        return;
+    }
+    if (_screen == Screen::Gps && gps && k != Key::Button) {
+        if (!gps->input(k, c, _now))
             goHome();
         return;
     }
@@ -193,6 +201,8 @@ void App::input(Key k, char c)
                 open(Screen::Map);
             else if (c == 'h')
                 open(Screen::Hunt);
+            else if (c == 'p')
+                open(Screen::Gps);
             else if (c == 's')
                 open(Screen::Settings);
             else if (c == 'l')
@@ -224,7 +234,7 @@ bool App::animating() const
            (_screen == Screen::Nodes && nodes && nodes->animating(_now)) ||
            (_screen == Screen::Messages && chats && chats->animating(_now)) ||
            (_screen == Screen::Map && map && map->animating(_now)) ||
-           (_screen == Screen::Hunt && hunt && hunt->animating(_now));
+           (_screen == Screen::Hunt && hunt && hunt->animating(_now)) || (_screen == Screen::Gps && gps && gps->animating(_now));
 }
 
 void App::drawFrame(lgfx::LGFX_Sprite &g)
@@ -356,7 +366,41 @@ void App::drawLock(lgfx::LGFXBase &g)
         text(g, "set LoRa region in the app", 140, 182, AMBER);
     }
     text(g, model.date, WIDTH - 8, 182, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
-    text(g, _hint ? "// press the wheel to unlock" : "// meshdog", 8, 204, ACCENT_DIM);
+    char line[48];
+    batteryLine(line, sizeof(line));
+    text(g, _hint ? "// press the wheel to unlock" : line, 8, 204, ACCENT_DIM);
+}
+
+namespace
+{
+void duration(uint16_t minutes, char *buf, size_t n)
+{
+    if (minutes >= 60)
+        snprintf(buf, n, "%u h %u min", (unsigned)(minutes / 60), (unsigned)(minutes % 60));
+    else
+        snprintf(buf, n, "%u min", (unsigned)minutes);
+}
+} // namespace
+
+// The lock screen's bottom line: charging state on a charger, the time left on battery
+void App::batteryLine(char *buf, size_t n) const
+{
+    char d[20];
+    const bool knownFull = model.minutesToFull != 0xFFFF && model.minutesToFull > 0;
+    const bool knownLeft = model.minutesLeft != 0xFFFF && model.minutesLeft > 0;
+    if (model.charging && model.battery >= 0 && knownFull) {
+        duration(model.minutesToFull, d, sizeof(d));
+        snprintf(buf, n, "// charging %d%%, full in %s", model.battery, d);
+    } else if (model.charging && model.battery >= 0) {
+        snprintf(buf, n, "// charging %d%%", model.battery);
+    } else if (model.usb && model.battery >= 95) {
+        snprintf(buf, n, "// charged");
+    } else if (!model.usb && knownLeft) {
+        duration(model.minutesLeft, d, sizeof(d));
+        snprintf(buf, n, "// about %s left", d);
+    } else {
+        snprintf(buf, n, "// meshdog");
+    }
 }
 
 void App::drawCard(lgfx::LGFXBase &g, int k)
@@ -389,6 +433,8 @@ void App::drawCard(lgfx::LGFXBase &g, int k)
         snprintf(sub, sizeof(sub), "who is where");
     } else if (TARGETS[idx] == Screen::Hunt) {
         snprintf(sub, sizeof(sub), "find dead zones");
+    } else if (TARGETS[idx] == Screen::Gps) {
+        snprintf(sub, sizeof(sub), model.gpsFix ? "fix" : "no fix");
     } else {
         snprintf(sub, sizeof(sub), "all settings");
     }
@@ -426,6 +472,10 @@ void App::drawPage(lgfx::LGFXBase &g)
     }
     if (_screen == Screen::Hunt && hunt) {
         hunt->draw(g, _now);
+        return;
+    }
+    if (_screen == Screen::Gps && gps) {
+        gps->draw(g, _now);
         return;
     }
     // A screen whose component the firmware did not provide

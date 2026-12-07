@@ -9,6 +9,7 @@
 #include "NodeDB.h"
 #include "PagerAdmin.h"
 #include "PagerChatBackend.h"
+#include "PagerGps.h"
 #include "PagerHunt.h"
 #include "PagerMap.h"
 #include "PagerNodesBackend.h"
@@ -18,9 +19,13 @@
 #include "PagerTiles.h"
 #include "PagerUi.h"
 #include "PagerUiCore.h"
+#include "Power.h"
 #include "PowerStatus.h"
 #include "SPILock.h"
 #include "concurrency/OSThread.h"
+#if !MESHTASTIC_EXCLUDE_GPS
+#include "gps/GPS.h"
+#endif
 #include "gps/RTC.h"
 #include "input/InputBroker.h"
 #include "main.h"
@@ -161,6 +166,53 @@ void setupDisplay()
         LOG_ERROR("PagerUi: no memory for the screen buffer");
 }
 
+// The GPS screen's view of the firmware
+class FirmwareGps : public pagerui::GpsBackend
+{
+  public:
+    void read(pagerui::GpsInfo &i) override
+    {
+#if !MESHTASTIC_EXCLUDE_GPS
+        i.present = gps != nullptr;
+#endif
+        i.enabled = config.position.gps_mode == meshtastic_Config_PositionConfig_GpsMode_ENABLED;
+        i.fixed = config.position.fixed_position;
+        if (!gpsStatus)
+            return;
+        i.fix = gpsStatus->getHasLock();
+        i.satellites = (uint8_t)gpsStatus->getNumSatellites();
+        i.lat = gpsStatus->getLatitude();
+        i.lon = gpsStatus->getLongitude();
+        i.alt = gpsStatus->getAltitude();
+        i.track = gpsStatus->getHeading();
+        const uint32_t last = gpsStatus->getLastFixMillis();
+        i.fixAgeMs = last ? (millis() - last) | 1 : 0; // never 0 once there was a fix
+        i.fixType = (uint8_t)localPosition.fix_type;
+        i.hdop = localPosition.HDOP;
+        i.speedKmh = localPosition.ground_speed;
+    }
+    bool imperial() override { return config.display.units == meshtastic_Config_DisplayConfig_DisplayUnits_IMPERIAL; }
+    void sendPosition(char *note, size_t n) override
+    {
+        if (!service) {
+            snprintf(note, n, "not ready yet");
+            return;
+        }
+        switch (service->trySendPosition(NODENUM_BROADCAST, false)) {
+        case MeshService::PingResult::Position:
+            snprintf(note, n, "position sent to the mesh");
+            break;
+        case MeshService::PingResult::NodeInfo:
+            snprintf(note, n, "no position yet - sent node info");
+            break;
+        default:
+            snprintf(note, n, "could not send right now");
+            break;
+        }
+    }
+};
+FirmwareGps gpsBackend;
+
 #if defined(HAS_SDCARD)
 class SdTiles : public pagerui::TileSource
 {
@@ -274,6 +326,7 @@ class PagerUiThread : public concurrency::OSThread
         _app.chats = inPsram<pagerui::Chats>(pagerChatStore(), pagerChatBackend());
         _app.map = makeMap();
         _app.hunt = inPsram<pagerui::Hunt>(pagerHuntLog(), pagerNodesBackend());
+        _app.gps = inPsram<pagerui::Gps>(gpsBackend);
         if (inputBroker)
             _inputObserver.observe(inputBroker);
         if (textMessageModule)
@@ -552,6 +605,16 @@ class PagerUiThread : public concurrency::OSThread
         if (powerStatus) {
             m.battery = powerStatus->getHasBattery() ? powerStatus->getBatteryChargePercent() : -1;
             m.charging = powerStatus->getIsCharging();
+            const bool usb = powerStatus->getHasUSB();
+            if (_powerKnown && usb != m.usb)
+                wake(); // plugged in or unplugged: show the charging state on the lock screen
+            m.usb = usb;
+            _powerKnown = true;
+        }
+        PowerGauge gauge;
+        if (powerReadGauge(gauge)) {
+            m.minutesLeft = gauge.minutesToEmpty;
+            m.minutesToFull = gauge.minutesToFull;
         }
         m.gpsFix = gpsStatus && gpsStatus->getHasLock();
         m.signal = pagerSignalBars();
@@ -673,6 +736,7 @@ class PagerUiThread : public concurrency::OSThread
     bool _panelAsleep = false;
     bool _poweringOff = false;
     bool _fullFrame = true;
+    bool _powerKnown = false; // USB state read once, so the first read is not taken for a plug-in
     uint8_t _brightness = pagerBrightness();
     uint32_t _brightnessChangedAt = 0;
     Window _win;
