@@ -2172,6 +2172,11 @@ class LipoCharger : public HasBatteryLevel
         g.milliamps = bq->getAverageCurrent();
         g.minutesToEmpty = bq->getTimeToEmpty();
         g.minutesToFull = bq->getTimeToFull();
+        // A failed I2C read leaves junk: more than 100 hours either way is not this battery
+        if (g.minutesToEmpty > 6000)
+            g.minutesToEmpty = 0xFFFF;
+        if (g.minutesToFull > 6000)
+            g.minutesToFull = 0xFFFF;
         g.remainingMah = bq->getRemainingCapacity();
         g.fullMah = bq->getFullChargeCapacity();
         g.health = bq->getStateOfHealth();

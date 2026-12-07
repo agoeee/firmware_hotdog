@@ -15,14 +15,16 @@ namespace
 bool dark = false;
 } // namespace
 
-void pagerPowerScreen(bool lit)
+void pagerPowerScreen(bool lit, bool recheck)
 {
-    if (lit == !dark)
+    if (lit == !dark && !recheck)
         return;
-    dark = !lit;
-    // The keyboard light follows the screen, as it does with the standard UI (Screen tells the keyboard)
-    if (cardKbI2cImpl)
-        cardKbI2cImpl->toggleBacklight(lit);
+    if (lit != !dark) {
+        dark = !lit;
+        // The keyboard light follows the screen, as it does with the standard UI (Screen tells the keyboard)
+        if (cardKbI2cImpl)
+            cardKbI2cImpl->toggleBacklight(lit);
+    }
     // The UI is the only thing that needs 240 MHz; with the screen dark the mesh, Bluetooth and the
     // sensors run happily at 80 (the APB clock, and with it SPI, I2C and UART, stays at 80 MHz).
     // WiFi keeps full speed, as upstream does, for its stability.

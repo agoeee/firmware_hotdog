@@ -12,6 +12,9 @@
 #include "SPILock.h"
 #include "gps/RTC.h"
 #include <SD.h>
+#include <SPI.h>
+#include <esp_heap_caps.h>
+#include <new>
 #include <time.h>
 
 namespace
@@ -22,6 +25,11 @@ const char *const CHATS = "/meshdog/chats.txt";
 
 bool cardPresent(char *note, size_t n)
 {
+    if (SD.cardType() == CARD_NONE) { // put in after start: mount it now
+        concurrency::LockGuard g(spiLock);
+        SD.end();
+        SD.begin(SDCARD_CS, SPI, SD_SPI_FREQUENCY);
+    }
     if (SD.cardType() == CARD_NONE) {
         snprintf(note, n, "no SD card");
         return false;
@@ -68,20 +76,43 @@ bool pagerSdRestore(char *note, size_t n)
 {
     if (!cardPresent(note, n))
         return false;
-    concurrency::LockGuard g(spiLock);
-    File in = SD.open(BACKUP, FILE_READ);
-    if (!in) {
-        snprintf(note, n, "no backup on the SD card");
-        return false;
+    static const char *const TMP = "/backups/sd_restore.tmp";
+    bool copied;
+    {
+        concurrency::LockGuard g(spiLock);
+        File in = SD.open(BACKUP, FILE_READ);
+        if (!in) {
+            snprintf(note, n, "no backup on the SD card");
+            return false;
+        }
+        FSCom.mkdir("/backups");
+        File out = FSCom.open(TMP, FILE_O_WRITE);
+        copied = out && in.size() > 0 && copyFile(in, out);
+        in.close();
+        if (out)
+            out.close();
     }
-    FSCom.mkdir("/backups");
-    File out = FSCom.open(backupFileName, FILE_O_WRITE);
-    const bool ok = out && in.size() > 0 && copyFile(in, out);
-    in.close();
-    if (out)
-        out.close();
-    snprintf(note, n, ok ? "restoring - restarts" : "could not read the backup");
-    return ok;
+    // Only a copy that decodes replaces the internal backup, so a bad card leaves the one in flash alone
+    bool valid = false;
+    if (copied) {
+        void *mem = heap_caps_malloc(sizeof(meshtastic_BackupPreferences), MALLOC_CAP_SPIRAM);
+        if (mem) {
+            auto *b = new (mem) meshtastic_BackupPreferences(meshtastic_BackupPreferences_init_zero);
+            valid = nodeDB->loadProto(TMP, meshtastic_BackupPreferences_size, sizeof(meshtastic_BackupPreferences),
+                                      &meshtastic_BackupPreferences_msg, b) == LoadFileResult::LOAD_SUCCESS &&
+                    b->has_config && b->has_channels;
+            heap_caps_free(mem);
+        }
+    }
+    concurrency::LockGuard g(spiLock);
+    if (valid) {
+        FSCom.remove(backupFileName);
+        valid = FSCom.rename(TMP, backupFileName);
+    } else {
+        FSCom.remove(TMP);
+    }
+    snprintf(note, n, valid ? "restoring - restarts" : copied ? "the backup on the card is damaged" : "could not read the backup");
+    return valid;
 }
 
 bool pagerSdExportChats(char *note, size_t n)
