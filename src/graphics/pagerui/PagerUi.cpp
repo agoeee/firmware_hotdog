@@ -605,17 +605,27 @@ class PagerUiThread : public concurrency::OSThread
         if (powerStatus) {
             m.battery = powerStatus->getHasBattery() ? powerStatus->getBatteryChargePercent() : -1;
             m.charging = powerStatus->getIsCharging();
+            // Plugged in or unplugged: show the charging state on the lock screen, once the new state has
+            // held for 3 s (a loose cable flickering would otherwise keep the screen lit)
             const bool usb = powerStatus->getHasUSB();
-            if (_powerKnown && usb != m.usb)
-                wake(); // plugged in or unplugged: show the charging state on the lock screen
-            m.usb = usb;
-            _powerKnown = true;
+            _usbStable = usb == _usbLast ? (_usbStable < 255 ? _usbStable + 1 : 255) : 0;
+            _usbLast = usb;
+            if (_usbStable == 3 && usb != m.usb) {
+                if (_powerKnown)
+                    wake();
+                m.usb = usb;
+            }
+            if (!_powerKnown && _usbStable >= 1) {
+                m.usb = usb;
+                _powerKnown = true;
+            }
         }
         PowerGauge gauge;
-        if (powerReadGauge(gauge)) {
+        if (_awake && powerReadGauge(gauge)) { // only drawn while lit
             m.minutesLeft = gauge.minutesToEmpty;
             m.minutesToFull = gauge.minutesToFull;
         }
+        pagerPowerScreen(_awake, true); // WiFi switched on while dark wants full speed
         m.gpsFix = gpsStatus && gpsStatus->getHasLock();
         m.signal = pagerSignalBars();
         m.unread = pagerChatStore().unreadTotal();
@@ -737,6 +747,8 @@ class PagerUiThread : public concurrency::OSThread
     bool _poweringOff = false;
     bool _fullFrame = true;
     bool _powerKnown = false; // USB state read once, so the first read is not taken for a plug-in
+    bool _usbLast = false;
+    uint8_t _usbStable = 0; // seconds the USB state has held
     uint8_t _brightness = pagerBrightness();
     uint32_t _brightnessChangedAt = 0;
     Window _win;
