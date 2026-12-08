@@ -11,6 +11,9 @@
 
 namespace pagerui
 {
+// Whether WiFi is connected right now, kept current by the firmware: Update over WiFi shows only then
+extern bool wifiOnline;
+
 
 struct Choice {
     int32_t value;
@@ -131,6 +134,7 @@ enum ActionId : int {
     ACT_SD_RESTORE,
     ACT_SD_EXPORT,
     ACT_WIFI_UPDATE,
+    ACT_WIFI_CHECK,
 };
 enum InfoId : int {
     INFO_FIRMWARE = 1,

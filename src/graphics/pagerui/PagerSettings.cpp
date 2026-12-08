@@ -10,6 +10,8 @@
 
 namespace pagerui
 {
+bool wifiOnline = false;
+
 namespace
 {
 int pickRows()
@@ -53,6 +55,8 @@ enum PageId : uint8_t {
     P_MAINT,
     P_ABOUT,
     P_DIAG,
+    P_RESTART,
+    P_UPDATE,
     P_COUNT
 };
 
@@ -564,19 +568,33 @@ const Field F_BEACON[] = {
     F_INT("Interval", module.mesh_beacon.broadcast_interval_secs, 3600, U32).when(beaconBroadcast).note("s, at least 1 h"),
 };
 
+bool wifiUp(const Staged &, int)
+{
+    return wifiOnline;
+}
+
 const Field F_MAINT[] = {
-    F_ACT("Reboot", ACT_REBOOT).ask(),
-    F_ACT("Shut down", ACT_SHUTDOWN).ask(),
+    F_LINK("Restart and shut down", P_RESTART),
+    F_LINK("Update over WiFi", P_UPDATE).when(wifiUp),
     F_ACT("Back up settings", ACT_BACKUP).ask().note("to internal flash"),
     F_ACT("Restore backup", ACT_RESTORE).ask().note("restarts"),
     F_ACT("Delete backup", ACT_REMOVE_BACKUP).ask(),
     F_ACT("Back up to SD card", ACT_SD_BACKUP).ask().note("settings, channels and keys"),
     F_ACT("Restore from SD card", ACT_SD_RESTORE).ask().note("restarts"),
     F_ACT("Export chats to SD card", ACT_SD_EXPORT).note("as chats.txt"),
-    F_ACT("Update over WiFi", ACT_WIFI_UPDATE).ask().note("newest MeshDog release"),
     F_ACT("Clear node list", ACT_NODEDB_RESET).ask().note("keeps favourites"),
     F_ACT("Reset settings", ACT_FACTORY_CONFIG).ask().note("keeps keys and node list"),
     F_ACT("Factory reset", ACT_FACTORY_DEVICE).ask().note("erases everything, new keys"),
+};
+
+const Field F_RESTART[] = {
+    F_ACT("Reboot", ACT_REBOOT).ask(),
+    F_ACT("Shut down", ACT_SHUTDOWN).ask(),
+};
+
+const Field F_UPDATE[] = {
+    F_ACT("Check for updates", ACT_WIFI_CHECK).note("newest MeshDog release"),
+    F_ACT("Download and install update", ACT_WIFI_UPDATE).ask().note("restarts when done"),
 };
 
 const Field F_ABOUT[] = {
@@ -632,6 +650,8 @@ const Page PAGES[P_COUNT] = {
     S_PAGE("MAINTENANCE", F_MAINT),
     S_PAGE("ABOUT", F_ABOUT),
     S_PAGE("DIAGNOSTICS", F_DIAG),
+    S_PAGE("RESTART AND SHUT DOWN", F_RESTART),
+    S_PAGE("UPDATE OVER WIFI", F_UPDATE),
 };
 
 constexpr int LIST_Y = 46;

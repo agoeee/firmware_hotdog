@@ -690,6 +690,7 @@ class PagerUiThread : public concurrency::OSThread
         m.btConnected = state == State::CONNECTED;
 #if HAS_WIFI
         m.wifiConnected = isWifiAvailable() && WiFi.isConnected();
+        pagerui::wifiOnline = m.wifiConnected;
 #endif
         if (state == State::PAIRING) {
             const std::string pin = bluetoothStatus->getPasskey();

@@ -106,8 +106,8 @@ class FirmwareSettings : public pagerui::SettingsBackend
             pagerSdBackup(_note, sizeof(_note));
             return;
         }
-        if (id == pagerui::ACT_WIFI_UPDATE) {
-            pagerOtaStart(_note, sizeof(_note));
+        if (id == pagerui::ACT_WIFI_UPDATE || id == pagerui::ACT_WIFI_CHECK) {
+            pagerOtaStart(_note, sizeof(_note), id == pagerui::ACT_WIFI_CHECK);
             return;
         }
         if (id == pagerui::ACT_SD_EXPORT) {

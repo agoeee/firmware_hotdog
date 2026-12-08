@@ -213,7 +213,10 @@ int main()
     assert(fake.actions == 0);
     a.input(Key::Back);
     keys(a, Key::Prev, 2);
-    a.input(Key::Press);
+    a.input(Key::Press); // Maintenance
+    shot(a, "maintenance", 2050);
+    a.input(Key::Press); // Restart and shut down
+    shot(a, "restart_menu", 2080);
     a.input(Key::Press); // Reboot
     shot(a, "confirm_reboot", 2100);
     assert(fake.actions == 0);
@@ -222,6 +225,7 @@ int main()
     a.input(Key::Press);
     a.input(Key::Press);
     assert(fake.actions == 1 && fake.lastAction == ACT_REBOOT);
+    a.input(Key::Back);
     a.input(Key::Back);
 
     // Leaving with changes asks; choose Save
@@ -332,6 +336,7 @@ int main()
     // Walk every row of every page: open it, confirm or commit what it asks, come back. Every action in the
     // tables must reach the firmware, and every page must be reachable without getting stuck.
     {
+        wifiOnline = true; // Update over WiFi shows only with WiFi up
         Fake walkFake;
         Settings w(walkFake);
         w.open();
@@ -369,11 +374,21 @@ int main()
         uint32_t t = 5000;
         walker.go(0, t);
         printf("walk: %d pages, %d rows, %d actions, %d saves\n", pagesSeen, rowsSeen, walkFake.actions, walkFake.applied);
-        for (int id = ACT_REBOOT; id <= ACT_WIFI_UPDATE; id++) {
+        for (int id = ACT_REBOOT; id <= ACT_WIFI_CHECK; id++) {
             if (!(walkFake.fired & (1u << id)))
                 printf("action %d never reached the firmware\n", id);
             assert(walkFake.fired & (1u << id));
         }
+        // without WiFi the update menu is not offered at all
+        wifiOnline = false;
+        Fake offline;
+        Settings w2(offline);
+        w2.open();
+        Walker again{w2, pagesSeen, rowsSeen};
+        uint32_t t2 = 90000;
+        again.go(0, t2);
+        assert(!(offline.fired & (1u << ACT_WIFI_UPDATE)) && !(offline.fired & (1u << ACT_WIFI_CHECK)));
+        assert(offline.fired & (1u << ACT_REBOOT));
     }
 
     // Every page renders, every row can be visited, random input never breaks anything

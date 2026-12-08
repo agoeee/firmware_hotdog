@@ -6,7 +6,8 @@
 
 // Starts checking for, and if there is one installing, a newer release in the background (on core 0, so the
 // mesh keeps running). Returns false, with a reason, if it cannot start (no WiFi, already running).
-bool pagerOtaStart(char *note, size_t n);
+// checkOnly: says whether a newer release exists, without installing it.
+bool pagerOtaStart(char *note, size_t n, bool checkOnly = false);
 // While a check or update runs: true, with what it is doing ("downloading 42%"). done: it finished, and note
 // says how; restart: a new version is installed and the pager should restart now.
 // percent: how far the download is, -1 while checking (note then names the step).

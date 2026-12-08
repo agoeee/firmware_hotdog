@@ -33,6 +33,7 @@ volatile int percent = 0;
 char result[72] = "";
 char assetUrl[256] = "";
 char newVersion[48] = "";
+bool onlyCheck = false;
 
 // The release list answer, collected as it streams in (PSRAM: it can be tens of KB)
 struct Body {
@@ -125,6 +126,13 @@ void run(void *)
         vTaskDelete(nullptr);
         return;
     }
+    if (onlyCheck) {
+        const char *v = strncmp(newVersion, "meshdog-", 8) ? newVersion : newVersion + 8; // the tag, shorter
+        snprintf(result, sizeof(result), "update available: %.40s", v);
+        state = State::Done;
+        vTaskDelete(nullptr);
+        return;
+    }
     state = State::Downloading;
     percent = 0;
     esp_http_client_config_t http = {};
@@ -160,7 +168,7 @@ void run(void *)
 }
 } // namespace
 
-bool pagerOtaStart(char *note, size_t n)
+bool pagerOtaStart(char *note, size_t n, bool checkOnly)
 {
     if (state == State::Checking || state == State::Downloading) {
         snprintf(note, n, "already updating");
@@ -172,6 +180,7 @@ bool pagerOtaStart(char *note, size_t n)
     }
     state = State::Checking;
     result[0] = 0;
+    onlyCheck = checkOnly;
     // Core 0: WiFi's own core, away from the mesh on core 1. TLS wants a roomy stack.
     if (xTaskCreatePinnedToCore(run, "meshdogOta", 8192, nullptr, 1, nullptr, 0) != pdPASS) {
         state = State::Idle;
@@ -253,7 +262,7 @@ void pagerOtaFinishAtBoot(void (*status)(const char *))
 }
 
 #else
-bool pagerOtaStart(char *note, size_t n)
+bool pagerOtaStart(char *note, size_t n, bool)
 {
     snprintf(note, n, "no WiFi in this build");
     return false;
