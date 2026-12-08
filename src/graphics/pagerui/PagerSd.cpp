@@ -7,6 +7,7 @@
 
 #if defined(HAS_SDCARD) && defined(FSCom)
 #include "FSCommon.h"
+#include "GPSStatus.h"
 #include "NodeDB.h"
 #include "PagerChatBackend.h"
 #include "SPILock.h"
@@ -22,6 +23,7 @@ namespace
 const char *const DIR = "/meshdog";
 const char *const BACKUP = "/meshdog/backup.proto";
 const char *const CHATS = "/meshdog/chats.txt";
+const char *const COVERAGE = "/meshdog/coverage.csv";
 
 bool cardPresent(char *note, size_t n)
 {
@@ -178,6 +180,53 @@ bool pagerSdExportChats(char *note, size_t n)
     return true;
 }
 
+int pagerSdCoverageRow(uint32_t from, uint8_t relay, int hops, float snr, int rssi)
+{
+    if (SD.cardType() == CARD_NONE)
+        return -1;
+    if (!gpsStatus || (!gpsStatus->getLatitude() && !gpsStatus->getLongitude()))
+        return 0;
+    const uint32_t local = getValidTime(RTCQualityDevice, true);
+    char when[24] = "";
+    if (local) {
+        const time_t t = (time_t)local;
+        struct tm parts;
+        gmtime_r(&t, &parts);
+        strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S", &parts);
+    }
+    const uint32_t lastFix = gpsStatus->getLastFixMillis();
+    const long fixAge = lastFix ? (long)((millis() - lastFix) / 1000) : -1;
+    char name[40] = "";
+    if (const meshtastic_NodeInfoLite *n = nodeDB->getMeshNode(from))
+        if (n->has_user)
+            snprintf(name, sizeof(name), "%s", n->user.long_name);
+    for (char *c = name; *c; c++) // keep the CSV columns intact
+        if (*c == ',' || *c == '"' || *c == '\n')
+            *c = ' ';
+    char via[8];
+    if (hops == 0)
+        snprintf(via, sizeof(via), "direct");
+    else if (relay)
+        snprintf(via, sizeof(via), "..%02x", relay);
+    else
+        snprintf(via, sizeof(via), "?");
+    char row[200];
+    const int len = snprintf(row, sizeof(row), "%s,%.6f,%.6f,%ld,!%08x,%s,%s,%d,%.2f,%d,%ld\n", when,
+                             gpsStatus->getLatitude() * 1e-7, gpsStatus->getLongitude() * 1e-7, (long)gpsStatus->getAltitude(),
+                             (unsigned)from, name, via, hops, snr, rssi, fixAge);
+    concurrency::LockGuard g(spiLock);
+    SD.mkdir(DIR);
+    const bool fresh = !SD.exists(COVERAGE);
+    File f = SD.open(COVERAGE, FILE_APPEND);
+    if (!f)
+        return -1;
+    if (fresh)
+        f.print("time,lat,lon,alt_m,node,name,via,hops,snr_db,rssi_dbm,fix_age_s\n");
+    const bool ok = f.write((const uint8_t *)row, len < (int)sizeof(row) ? len : (int)sizeof(row) - 1) > 0;
+    f.close();
+    return ok ? 1 : -1;
+}
+
 #else
 bool pagerSdBackup(char *note, size_t n)
 {
@@ -191,6 +240,10 @@ bool pagerSdRestore(char *note, size_t n)
 bool pagerSdExportChats(char *note, size_t n)
 {
     return pagerSdBackup(note, n);
+}
+int pagerSdCoverageRow(uint32_t, uint8_t, int, float, int)
+{
+    return -1;
 }
 #endif
 #endif

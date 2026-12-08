@@ -34,6 +34,11 @@ class HuntLog
   public:
     static constexpr int MAX = 160;
     float floor = -17.5f; // decode limit for the spreading factor in use, dB
+    // Coverage logging: while on, the firmware writes each packet with our GPS position to the SD card
+    bool recording = false;
+    uint32_t logged = 0;      // rows written since recording started
+    bool waitingForFix = false; // the last packet came without a position to log it at
+    bool cardMissing = false;
 
     void add(const HuntSample &s)
     {

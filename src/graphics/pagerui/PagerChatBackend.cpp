@@ -9,6 +9,7 @@
 #include "MeshService.h"
 #include "NodeDB.h"
 #include "PagerChatBackend.h"
+#include "PagerSd.h"
 #include "PagerNodesBackend.h"
 #include "PagerSettingsChoices.h"
 #include "SPILock.h"
@@ -75,8 +76,16 @@ void huntHeard(const meshtastic_MeshPacket &p)
     s.rssi = (int16_t)p.rx_rssi;
     s.hops = p.hop_start && p.hop_start >= p.hop_limit ? (int8_t)(p.hop_start - p.hop_limit) : -1;
     s.tx = p.relay_node ? p.relay_node : s.hops == 0 ? (uint8_t)(p.from & 0xFF) : 0;
-    pagerHuntLog().floor = snrFloor();
-    pagerHuntLog().add(s);
+    pagerui::HuntLog &log = pagerHuntLog();
+    log.floor = snrFloor();
+    log.add(s);
+    if (log.recording) { // coverage logging: this packet, where we stood when it arrived
+        const int r = pagerSdCoverageRow(p.from, s.tx, s.hops, s.snr, s.rssi);
+        log.cardMissing = r < 0;
+        log.waitingForFix = r == 0;
+        if (r > 0)
+            log.logged++;
+    }
 }
 
 // A traceroute answer: how well the far end heard us, and we heard the hop before us

@@ -111,6 +111,17 @@ bool Hunt::input(Key k, char c, uint32_t now)
             _marks++;
         _mark[_marks - 1] = now;
         _note.say("marked", now);
+    } else if (k == Key::Char && c == 'r') {
+        _log.recording = !_log.recording;
+        if (_log.recording) {
+            _log.logged = 0;
+            _log.waitingForFix = _log.cardMissing = false;
+            _note.say("recording to SD: meshdog/coverage.csv", now);
+        } else {
+            char b[48];
+            snprintf(b, sizeof(b), "stopped - %lu points saved", (unsigned long)_log.logged);
+            _note.say(b, now);
+        }
     } else if (k == Key::Char && c == 'c') {
         _log.clear();
         _marks = 0;
@@ -158,6 +169,17 @@ void Hunt::drawGraph(lgfx::LGFXBase &g, uint32_t now, int x, int y, int w, int h
 void Hunt::draw(lgfx::LGFXBase &g, uint32_t now)
 {
     text(g, "SIGNAL HUNT", 8, 22, ACCENT);
+    if (_log.recording) { // a red dot and how many points are on the card
+        char rec[32];
+        if (_log.cardMissing)
+            snprintf(rec, sizeof(rec), "REC  no SD card");
+        else if (_log.waitingForFix)
+            snprintf(rec, sizeof(rec), "REC %lu  no GPS fix", (unsigned long)_log.logged);
+        else
+            snprintf(rec, sizeof(rec), "REC %lu", (unsigned long)_log.logged);
+        g.fillCircle(122, 29, 4, rgb(g, 0xff3b3b));
+        text(g, rec, 130, 22, _log.cardMissing || _log.waitingForFix ? AMBER : TEXT);
+    }
     char who[24] = "all nodes";
     if (_filter) {
         char n[12];
@@ -248,7 +270,7 @@ void Hunt::draw(lgfx::LGFXBase &g, uint32_t now)
         text(g, line, 8, 180, p.hopsOut ? quality(1) : TEXT);
     }
 
-    text(g, "wheel: node   enter: ping   m: mark spot   c: clear   esc: back", 8, 204, ACCENT_DIM);
+    text(g, "wheel: node  enter: ping  m: mark  r: record  c: clear  esc: back", 8, 204, ACCENT_DIM);
     _note.draw(g, now, 176);
 }
 

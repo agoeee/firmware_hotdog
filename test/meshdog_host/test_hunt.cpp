@@ -166,5 +166,14 @@ int main()
             a.drawFrame(c);
         }
     }
+    // recording: 'r' starts and stops; the screen shows what the firmware reports
+    a.input(Key::Char, 'r');
+    assert(log.recording && log.logged == 0);
+    log.logged = 12;
+    shot(a, "recording", t += 100);
+    log.waitingForFix = true;
+    shot(a, "recording_no_fix", t += 100);
+    a.input(Key::Char, 'r');
+    assert(!log.recording);
     puts("hunt checks passed");
 }

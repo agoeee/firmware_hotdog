@@ -9,4 +9,7 @@ bool pagerSdBackup(char *note, size_t n);
 bool pagerSdRestore(char *note, size_t n);
 // Writes every chat as text to /meshdog/chats.txt.
 bool pagerSdExportChats(char *note, size_t n);
+// Appends one heard packet, with our position, to /meshdog/coverage.csv: 1 written, 0 no position yet,
+// -1 no card or the write failed. relay: low byte of the node that transmitted it, 0 unknown.
+int pagerSdCoverageRow(uint32_t from, uint8_t relay, int hops, float snr, int rssi);
 #endif
