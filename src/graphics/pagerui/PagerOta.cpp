@@ -60,6 +60,17 @@ void step(const char *what)
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
 
+// An error's name without the ESP_ERR_ prefix, so it fits the Status row ("HTTP_CONNECT")
+const char *errName(esp_err_t err)
+{
+    const char *n = esp_err_to_name(err);
+    if (!strncmp(n, "ESP_ERR_", 8))
+        return n + 8;
+    if (!strncmp(n, "ESP_", 4))
+        return n + 4;
+    return n;
+}
+
 // The release list answer, collected as it streams in (PSRAM: it can be tens of KB)
 struct Body {
     char *buf;
@@ -113,7 +124,7 @@ bool findRelease()
     bool ok = false;
     if (err != ESP_OK || code != 200) {
         if (err != ESP_OK)
-            snprintf(result, sizeof(result), "could not reach GitHub (%s)", esp_err_to_name(err));
+            snprintf(result, sizeof(result), "No GitHub: %s", errName(err));
         else
             snprintf(result, sizeof(result), "GitHub answered %d", code);
         LOG_WARN("MeshDog update check: %s", result);
@@ -203,7 +214,7 @@ void run(void *)
         snprintf(result, sizeof(result), "installed %s - restarting", newVersion);
         state = State::Installed;
     } else {
-        snprintf(result, sizeof(result), "update failed (%s)", esp_err_to_name(err));
+        snprintf(result, sizeof(result), "Failed: %s", errName(err));
         LOG_WARN("MeshDog update: %s", result);
         state = State::Done;
     }

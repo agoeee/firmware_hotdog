@@ -1236,8 +1236,13 @@ void Settings::activate(uint32_t now)
                 _notice.say(note, now);
         }
         break;
-    case FK::Info:
+    case FK::Info: { // the whole value, for one too long for its row
+        char buf[96];
+        _backend.info((int)f.hi, buf, sizeof(buf));
+        if (buf[0])
+            _notice.say(buf, now);
         break;
+    }
     }
 }
 
