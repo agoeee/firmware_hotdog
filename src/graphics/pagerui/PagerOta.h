@@ -9,7 +9,8 @@
 bool pagerOtaStart(char *note, size_t n);
 // While a check or update runs: true, with what it is doing ("downloading 42%"). done: it finished, and note
 // says how; restart: a new version is installed and the pager should restart now.
-bool pagerOtaStatus(char *note, size_t n, bool &done, bool &restart);
+// percent: how far the download is, -1 while checking (note then names the step).
+bool pagerOtaStatus(char *note, size_t n, bool &done, bool &restart, int &percent);
 // At boot: an update lands in the second firmware slot; this copies it back to the first, where USB flashing
 // and the factory file expect the firmware, then restarts. Call early, with something on screen.
 void pagerOtaFinishAtBoot(void (*status)(const char *));

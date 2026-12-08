@@ -182,17 +182,19 @@ bool pagerOtaStart(char *note, size_t n)
     return true;
 }
 
-bool pagerOtaStatus(char *note, size_t n, bool &done, bool &restart)
+bool pagerOtaStatus(char *note, size_t n, bool &done, bool &restart, int &pct)
 {
     done = restart = false;
+    pct = -1;
     switch (state) {
     case State::Idle:
         return false;
     case State::Checking:
-        snprintf(note, n, "checking for an update...");
+        snprintf(note, n, "Checking for an update");
         return true;
     case State::Downloading:
-        snprintf(note, n, "downloading %s %d%%", newVersion, (int)percent);
+        snprintf(note, n, "Downloading update");
+        pct = percent;
         return true;
     case State::Installed:
         restart = true;
@@ -256,9 +258,10 @@ bool pagerOtaStart(char *note, size_t n)
     snprintf(note, n, "no WiFi in this build");
     return false;
 }
-bool pagerOtaStatus(char *, size_t, bool &done, bool &restart)
+bool pagerOtaStatus(char *, size_t, bool &done, bool &restart, int &pct)
 {
     done = restart = false;
+    pct = -1;
     return false;
 }
 void pagerOtaFinishAtBoot(void (*)(const char *)) {}

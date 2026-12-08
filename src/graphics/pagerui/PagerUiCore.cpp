@@ -240,7 +240,28 @@ bool App::animating() const
 void App::drawFrame(lgfx::LGFX_Sprite &g)
 {
     draw(g);
-    _toast.draw(g, _now, 196);
+    if (_progOn && _screen != Screen::Lock)
+        drawProgress(g);
+    _toast.draw(g, _now, _progOn && _screen != Screen::Lock ? 168 : 196); // above the bar while one shows
+}
+
+// A label and a percentage over a bar, in a panel along the bottom (where the screens keep their key hints)
+void App::drawProgress(lgfx::LGFXBase &g)
+{
+    constexpr int X = 8, Y = 190, W = WIDTH - 16, H = 30;
+    g.fillRoundRect(X, Y, W, H, 6, rgb(g, BG));
+    g.drawRoundRect(X, Y, W, H, 6, rgb(g, LINE));
+    text(g, _progLabel, X + 10, Y + 3, TEXT, &fonts::Font2);
+    char right[48];
+    if (_progPct >= 0)
+        snprintf(right, sizeof(right), "%s%s%d%%", _progDetail, _progDetail[0] ? "   " : "", _progPct);
+    else
+        snprintf(right, sizeof(right), "%s", _progDetail[0] ? _progDetail : "starting...");
+    text(g, right, X + W - 10, Y + 3, ACCENT, &fonts::Font2, lgfx::textdatum_t::top_right);
+    const int bx = X + 10, by = Y + H - 9, bw = W - 20;
+    g.fillRoundRect(bx, by, bw, 5, 2, rgb(g, LINE));
+    if (_progPct > 0)
+        g.fillRoundRect(bx, by, bw * _progPct / 100 < 5 ? 5 : bw * _progPct / 100, 5, 2, rgb(g, ACCENT));
 }
 
 void App::draw(lgfx::LGFXBase &g)

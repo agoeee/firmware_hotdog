@@ -82,6 +82,17 @@ class App
     bool animating() const;
     // A short message over whatever screen is showing, e.g. what a button shortcut did
     void say(const char *msg, uint32_t now) { _toast.say(msg, now); }
+    // A download in the background (an update, map tiles): a bar along the bottom of every screen until
+    // progressDone(). percent < 0: started, size not known yet. detail: e.g. "120 of 840", or nullptr.
+    void progress(const char *label, int percent, const char *detail = nullptr)
+    {
+        snprintf(_progLabel, sizeof(_progLabel), "%s", label);
+        snprintf(_progDetail, sizeof(_progDetail), "%s", detail ? detail : "");
+        _progPct = percent < 0 ? -1 : percent > 100 ? 100 : percent;
+        _progOn = true;
+    }
+    void progressDone() { _progOn = false; }
+    bool showingProgress() const { return _progOn; }
     // A theme picked on the lock screen (the Wubb Easter egg), for the firmware to apply and save; -1 if none
     int takeThemeRequest()
     {
@@ -109,6 +120,10 @@ class App
     uint32_t _lastStep = 0;
     uint32_t _hintStart = 0;
     Notice _toast;
+    bool _progOn = false;
+    int _progPct = -1;
+    char _progLabel[40] = "", _progDetail[32] = "";
+    void drawProgress(lgfx::LGFXBase &g);
     bool _hint = false;
     char _typed[4] = {}; // the last letters typed on the lock screen
     int _themeRequest = -1;

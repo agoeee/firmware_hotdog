@@ -634,22 +634,37 @@ class PagerUiThread : public concurrency::OSThread
             m.minutesToFull = gauge.minutesToFull;
         }
         pagerPowerScreen(_awake, true); // WiFi switched on while dark wants full speed
-        char ota[72];
-        bool otaDone, otaRestart;
-        if (pagerOtaStatus(ota, sizeof(ota), otaDone, otaRestart)) { // an update over WiFi: show how it goes
+        // Downloads over WiFi: a progress bar while they run, then a note on how they ended. The update
+        // comes first if both run; it keeps the screen lit, as a restart follows it.
+        char note[72], detail[32];
+        bool done, restart;
+        int pct;
+        bool shown = false;
+        if (pagerOtaStatus(note, sizeof(note), done, restart, pct)) {
             if (!_awake)
                 wake();
-            _app.say(ota, millis());
-            if (otaRestart && !rebootAtMsec)
+            if (done) {
+                _app.say(note, millis());
+            } else {
+                _app.progress(note, pct);
+                shown = true;
+            }
+            if (restart && !rebootAtMsec)
                 rebootAtMsec = millis() + 3000; // the usual restart: chats and settings are saved first
         }
-        bool tilesDone;
-        if (pagerTilesStatus(ota, sizeof(ota), tilesDone)) { // map tiles over WiFi: progress while lit
-            if (_awake)
-                _app.say(ota, millis());
-            if (tilesDone && _app.map)
-                _app.map->reloadTiles();
+        if (pagerTilesStatus(note, sizeof(note), done, pct, detail, sizeof(detail))) {
+            if (done) {
+                if (_awake)
+                    _app.say(note, millis());
+                if (_app.map)
+                    _app.map->reloadTiles();
+            } else if (!shown) {
+                _app.progress(note, pct, detail);
+                shown = true;
+            }
         }
+        if (!shown)
+            _app.progressDone();
         m.gpsFix = gpsStatus && gpsStatus->getHasLock();
         m.signal = pagerSignalBars();
         m.unread = pagerChatStore().unreadTotal();

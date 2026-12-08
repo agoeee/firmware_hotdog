@@ -170,5 +170,23 @@ int main()
             }
         fclose(f);
     }
+    {
+        // A download's progress bar along the bottom of any screen but the lock screen, a note above it
+        App d;
+        strcpy(d.model.name, "Base Camp");
+        strcpy(d.model.clock, "9:41");
+        d.input(Key::Press);
+        d.progress("Downloading map tiles", 42, "353 of 840");
+        assert(d.showingProgress());
+        shot(d, "progress_tiles.ppm", 1000, true);
+        d.progress("Checking for an update", -1);
+        d.say("connect to WiFi first", 1100);
+        shot(d, "progress_checking.ppm", 1200, true);
+        d.progressDone();
+        assert(!d.showingProgress());
+        d.lock();
+        d.progress("Downloading update", 70);
+        shot(d, "progress_locked.ppm", 1300, true); // not over the lock screen
+    }
     puts("all checks passed");
 }

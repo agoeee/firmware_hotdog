@@ -265,13 +265,16 @@ bool pagerTilesStart(int z, double lat, double lon, char *note, size_t n)
     return true;
 }
 
-bool pagerTilesStatus(char *note, size_t n, bool &finished)
+bool pagerTilesStatus(char *note, size_t n, bool &finished, int &percent, char *detail, size_t dn)
 {
     finished = false;
+    percent = -1;
     if (state == State::Idle)
         return false;
     if (state == State::Running) {
-        snprintf(note, n, "map tiles %d%% (%d of %d)", total ? (int)done * 100 / total : 0, (int)done, (int)total);
+        snprintf(note, n, stopAsked ? "Stopping map tiles" : "Downloading map tiles");
+        snprintf(detail, dn, "%d of %d", (int)done, (int)total);
+        percent = total ? (int)done * 100 / total : 0;
         return true;
     }
     finished = true;
@@ -286,9 +289,10 @@ bool pagerTilesStart(int, double, double, char *note, size_t n)
     snprintf(note, n, "no WiFi or SD card in this build");
     return false;
 }
-bool pagerTilesStatus(char *, size_t, bool &finished)
+bool pagerTilesStatus(char *, size_t, bool &finished, int &percent, char *, size_t)
 {
     finished = false;
+    percent = -1;
     return false;
 }
 #endif

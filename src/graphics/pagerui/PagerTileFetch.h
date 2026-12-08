@@ -7,4 +7,5 @@
 // from a few zooms out to a few in. Calling it again while it runs stops it. note says what happened.
 bool pagerTilesStart(int z, double lat, double lon, char *note, size_t n);
 // While fetching: true, with progress. done: it finished (note says how); the map should reload tiles.
-bool pagerTilesStatus(char *note, size_t n, bool &done);
+// percent and detail ("120 of 840") while running; note is then a label for a progress bar.
+bool pagerTilesStatus(char *note, size_t n, bool &done, int &percent, char *detail, size_t dn);
