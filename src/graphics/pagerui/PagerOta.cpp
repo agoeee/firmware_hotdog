@@ -94,7 +94,9 @@ bool findRelease()
     cfg.event_handler = collect;
     cfg.user_data = &body;
     cfg.timeout_ms = 15000;
-    cfg.buffer_size = 2048;
+    // Headers must fit the receive buffer whole, or the request fails: GitHub's run to several KB,
+    // with single lines (its content security policy) over 4 KB on the download redirect
+    cfg.buffer_size = 8192;
     step("connecting to GitHub");
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
     if (!c) {
@@ -179,7 +181,7 @@ void run(void *)
     http.url = assetUrl;
     http.crt_bundle_attach = esp_crt_bundle_attach;
     http.timeout_ms = 20000;
-    http.buffer_size = 4096;
+    http.buffer_size = 8192; // the redirect to the file carries a header line over 4 KB
     http.buffer_size_tx = 2048;
     http.keep_alive_enable = true;
     esp_https_ota_config_t ota = {};

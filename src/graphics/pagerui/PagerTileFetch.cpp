@@ -158,7 +158,7 @@ void run(void *)
     cfg.event_handler = collect;
     cfg.user_data = &body;
     cfg.timeout_ms = 15000;
-    cfg.buffer_size = 4096;
+    cfg.buffer_size = 8192; // a whole header must fit, and some servers send long ones
     cfg.keep_alive_enable = true;
     esp_http_client_handle_t c = body.buf ? esp_http_client_init(&cfg) : nullptr;
     if (c)
