@@ -226,10 +226,8 @@ int pagerSdCoverageRow(uint32_t from, uint8_t relay, int hops, float snr, int rs
     }
     const uint32_t lastFix = gpsStatus->getLastFixMillis();
     const long fixAge = lastFix ? (long)((millis() - lastFix) / 1000) : -1;
-    char name[40] = "";
-    if (const meshtastic_NodeInfoLite *n = nodeDB->getMeshNode(from))
-        if (n->has_user)
-            snprintf(name, sizeof(name), "%s", n->user.long_name);
+    char name[40] = "", sn[8] = "";
+    pagerChatBackend().nodeName(from, sn, sizeof(sn), name, sizeof(name));
     for (char *c = name; *c; c++) // keep the CSV columns intact
         if (*c == ',' || *c == '"' || *c == '\n')
             *c = ' ';

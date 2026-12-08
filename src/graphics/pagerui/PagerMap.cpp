@@ -182,6 +182,12 @@ bool MapView::input(Key k, char c, uint32_t now)
         else if (c == 'c' && _haveUs) {
             centerOn(_usLat, _usLon);
             _sel = -1;
+        } else if (c == 't' && _tiles) { // get tiles for this area over WiFi
+            const double world = TILE * (double)(1L << _z);
+            const double lon = _cx / world * 360 - 180;
+            const double lat = atan(sinh(M_PI * (1 - 2 * _cy / world))) * 180 / M_PI;
+            _tiles->download(_z, lat, lon, _note, sizeof(_note));
+            _noteAt = now;
         } else if (c == 'n' && _count) { // next node with a position
             _sel = (_sel + 1) % _count;
             centerOn(_pts[_sel].lat, _pts[_sel].lon);
@@ -286,7 +292,7 @@ void MapView::draw(lgfx::LGFXBase &g, uint32_t now)
             info[0] = 0;
         }
     } else {
-        snprintf(info, sizeof(info), "wheel: zoom  wasd: move  n: next node  c: centre");
+        snprintf(info, sizeof(info), "wheel: zoom  wasd: move  n: node  c: me  t: tiles");
     }
     char clean[96];
     ascii(info, clean, sizeof(clean));
@@ -295,9 +301,15 @@ void MapView::draw(lgfx::LGFXBase &g, uint32_t now)
     const int w = g.textWidth(clean);
     g.fillRect(WIDTH - w - 12, HEIGHT - 22, w + 10, 18, rgb(g, BG));
     text(g, clean, WIDTH - 8, HEIGHT - 20, _sel >= 0 ? ACCENT : DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
-    if (_tiles && !_anyTile && _pending <= 0 && (_haveUs || _count))
-        text(g, "no map tiles for this area on the SD card", WIDTH / 2, TOP + 4, LINE, &fonts::Font2,
+    if (_note[0] && now - _noteAt < 4000) { // what 't' did
+        g.setFont(&fonts::Font2);
+        const int nw = g.textWidth(_note) + 12;
+        g.fillRoundRect(WIDTH / 2 - nw / 2, TOP + 2, nw, 18, 4, rgb(g, BG));
+        text(g, _note, WIDTH / 2, TOP + 3, ACCENT, &fonts::Font2, lgfx::textdatum_t::top_center);
+    } else if (_tiles && !_anyTile && _pending <= 0 && (_haveUs || _count)) {
+        text(g, "no map tiles here - t: get them over WiFi", WIDTH / 2, TOP + 4, LINE, &fonts::Font2,
              lgfx::textdatum_t::top_center);
+    }
 }
 
 } // namespace pagerui

@@ -1,3 +1,4 @@
+#include <math.h>
 #include "PagerMap.h"
 #include <assert.h>
 #include <stdio.h>
@@ -73,6 +74,14 @@ struct Tiles : TileSource {
         png = true;
         return true;
     }
+    int dlZ = 0;
+    double dlLat = 0, dlLon = 0;
+    bool download(int z, double lat, double lon, char *note, size_t n) override
+    {
+        dlZ = z, dlLat = lat, dlLon = lon;
+        snprintf(note, n, "getting 412 tiles, zoom 9-16");
+        return true;
+    }
 };
 int main()
 {
@@ -111,6 +120,10 @@ int main()
     a.input(Key::Char, 'd');
     a.input(Key::Char, 'c'); // back to us, nothing selected
     assert(map.selected() == 0);
+    // t: tiles for the area in view, centred on us at the zoom shown
+    a.input(Key::Char, 't');
+    assert(tiles.dlZ == map.zoom() && fabs(tiles.dlLat - 45.5) < 0.001 && fabs(tiles.dlLon + 122.65) < 0.001);
+    shot(a, "get_tiles", t);
     a.input(Key::Char, 'n');
     const int before = tiles.reads;
     a.input(Key::Press); // details of the selected node

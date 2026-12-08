@@ -14,6 +14,14 @@ class TileSource
     virtual ~TileSource() = default;
     // Reads one tile's file into buf. False if there is none or it does not fit.
     virtual bool tile(int z, int x, int y, uint8_t *buf, size_t cap, size_t &len, bool &png) = 0;
+    // Fetches tiles around a point seen at zoom z (over WiFi, in the background); note says what happens
+    virtual bool download(int z, double lat, double lon, char *note, size_t n)
+    {
+        (void)z, (void)lat, (void)lon;
+        if (n)
+            note[0] = 0;
+        return false;
+    }
 };
 
 class MapView
@@ -30,6 +38,7 @@ class MapView
     bool input(Key k, char c, uint32_t now); // false: leave the map
     void draw(lgfx::LGFXBase &g, uint32_t now);
     bool animating(uint32_t now) const { return _pending > 0; }
+    void reloadTiles() { _viewZ = -1; } // new tiles on the card: draw them again
     uint32_t takeNodeRequest() // a node whose details the user asked for, once
     {
         const uint32_t n = _request;
@@ -79,6 +88,8 @@ class MapView
     long _viewX = 0, _viewY = 0; // top-left in world pixels the background was drawn for
     bool _anyTile = false;
     uint32_t _request = 0;
+    char _note[64] = "";
+    uint32_t _noteAt = 0;
 };
 
 } // namespace pagerui

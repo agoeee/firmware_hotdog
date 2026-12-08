@@ -18,6 +18,7 @@
 #include "PagerPower.h"
 #include "PagerSettings.h"
 #include "PagerTheme.h"
+#include "PagerTileFetch.h"
 #include "PagerTiles.h"
 #include "PagerUi.h"
 #include "PagerUiCore.h"
@@ -222,6 +223,10 @@ class SdTiles : public pagerui::TileSource
     bool tile(int z, int x, int y, uint8_t *buf, size_t cap, size_t &len, bool &png) override
     {
         return pagerReadTile(z, x, y, buf, cap, &len, &png);
+    }
+    bool download(int z, double lat, double lon, char *note, size_t n) override
+    {
+        return pagerTilesStart(z, lat, lon, note, n);
     }
 };
 #endif
@@ -637,6 +642,13 @@ class PagerUiThread : public concurrency::OSThread
             _app.say(ota, millis());
             if (otaRestart && !rebootAtMsec)
                 rebootAtMsec = millis() + 3000; // the usual restart: chats and settings are saved first
+        }
+        bool tilesDone;
+        if (pagerTilesStatus(ota, sizeof(ota), tilesDone)) { // map tiles over WiFi: progress while lit
+            if (_awake)
+                _app.say(ota, millis());
+            if (tilesDone && _app.map)
+                _app.map->reloadTiles();
         }
         m.gpsFix = gpsStatus && gpsStatus->getHasLock();
         m.signal = pagerSignalBars();
