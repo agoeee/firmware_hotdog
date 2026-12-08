@@ -264,7 +264,7 @@ bool pagerTilesStart(int z, double lat, double lon, char *note, size_t n)
     done = fetched = failed = 0;
     stopAsked = false;
     state = State::Running;
-    if (xTaskCreatePinnedToCore(run, "meshdogTiles", 8192, nullptr, 1, nullptr, 0) != pdPASS) {
+    if (xTaskCreatePinnedToCore(run, "meshdogTiles", 12288, nullptr, 1, nullptr, 0) != pdPASS) {
         state = State::Idle;
         snprintf(note, n, "could not start the tile download");
         return false;

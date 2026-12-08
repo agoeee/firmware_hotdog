@@ -584,6 +584,7 @@ const Field F_MAINT[] = {
 };
 
 const Field F_UPDATE[] = {
+    F_INFO("Status", INFO_UPDATE_STATUS),
     F_ACT("Check for updates", ACT_WIFI_CHECK).note("newest MeshDog release"),
     F_ACT("Download and install update", ACT_WIFI_UPDATE).ask().note("restarts when done"),
 };

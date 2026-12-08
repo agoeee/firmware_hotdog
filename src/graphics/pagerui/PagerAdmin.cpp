@@ -275,6 +275,9 @@ class FirmwareSettings : public pagerui::SettingsBackend
             }
             break;
         }
+        case pagerui::INFO_UPDATE_STATUS:
+            pagerOtaDescribe(buf, n);
+            break;
         case pagerui::INFO_DIAG_SAVES:
             snprintf(buf, n, "%u chat history writes since start", (unsigned)pagerChatSaves());
             break;

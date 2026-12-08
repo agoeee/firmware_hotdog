@@ -42,6 +42,7 @@ char result[72] = "";
 char assetUrl[256] = "";
 char newVersion[48] = "";
 bool onlyCheck = false;
+char lastResult[72] = "";
 
 // The release list answer, collected as it streams in (PSRAM: it can be tens of KB)
 struct Body {
@@ -133,14 +134,17 @@ void run(void *)
     }
     // The running version (e.g. 2.8.4.31d3496) is part of the release tag
     if (strstr(newVersion, optstr(APP_VERSION))) {
-        snprintf(result, sizeof(result), "Up to date");
+        snprintf(result, sizeof(result), "Device is up to date");
         state = State::Done;
         vTaskDelete(nullptr);
         return;
     }
     if (onlyCheck) {
-        const char *v = strncmp(newVersion, "meshdog-", 8) ? newVersion : newVersion + 8; // the tag, shorter
-        snprintf(result, sizeof(result), "Update available (%.40s)", v);
+        // The tag is meshdog-<version>-<commit>: show just the version
+        const char *v = strncmp(newVersion, "meshdog-", 8) ? newVersion : newVersion + 8;
+        const char *dash = strrchr(v, '-');
+        const int len = dash ? (int)(dash - v) : (int)strlen(v);
+        snprintf(result, sizeof(result), "Update available: %.*s", len < 40 ? len : 40, v);
         state = State::Done;
         vTaskDelete(nullptr);
         return;
@@ -195,7 +199,7 @@ bool pagerOtaStart(char *note, size_t n, bool checkOnly)
     result[0] = 0;
     onlyCheck = checkOnly;
     // Core 0: WiFi's own core, away from the mesh on core 1. TLS wants a roomy stack.
-    if (xTaskCreatePinnedToCore(run, "meshdogOta", 8192, nullptr, 1, nullptr, 0) != pdPASS) {
+    if (xTaskCreatePinnedToCore(run, "meshdogOta", 12288, nullptr, 1, nullptr, 0) != pdPASS) {
         state = State::Idle;
         snprintf(note, n, "could not start the update");
         return false;
@@ -224,10 +228,25 @@ bool pagerOtaStatus(char *note, size_t n, bool &done, bool &restart, int &pct)
     case State::Done:
         done = true;
         snprintf(note, n, "%s", result);
+        snprintf(lastResult, sizeof(lastResult), "%s", result);
         state = State::Idle;
         return true;
     }
     return false;
+}
+
+void pagerOtaDescribe(char *buf, size_t n)
+{
+    if (state == State::Checking)
+        snprintf(buf, n, "checking...");
+    else if (state == State::Downloading)
+        snprintf(buf, n, "downloading %d%%", (int)percent);
+    else if (state == State::Done || state == State::Installed)
+        snprintf(buf, n, "%s", result);
+    else if (lastResult[0])
+        snprintf(buf, n, "%s", lastResult);
+    else
+        snprintf(buf, n, "running %s", optstr(APP_VERSION));
 }
 
 void pagerOtaFinishAtBoot(void (*status)(const char *))
@@ -287,5 +306,9 @@ bool pagerOtaStatus(char *, size_t, bool &done, bool &restart, int &pct)
     return false;
 }
 void pagerOtaFinishAtBoot(void (*)(const char *)) {}
+void pagerOtaDescribe(char *buf, size_t n)
+{
+    snprintf(buf, n, "no WiFi in this build");
+}
 #endif
 #endif

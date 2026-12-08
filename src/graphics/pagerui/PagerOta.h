@@ -15,4 +15,6 @@ bool pagerOtaStatus(char *note, size_t n, bool &done, bool &restart, int &percen
 // At boot: an update lands in the second firmware slot; this copies it back to the first, where USB flashing
 // and the factory file expect the firmware, then restarts. Call early, with something on screen.
 void pagerOtaFinishAtBoot(void (*status)(const char *));
+// For the Update menu's Status row: what is running, or how the last check or update ended.
+void pagerOtaDescribe(char *buf, size_t n);
 #endif
