@@ -21,6 +21,14 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+// Built without these, every HTTPS request fails before it starts (see the meshdog env's custom_sdkconfig)
+#if !CONFIG_ESP_HTTP_CLIENT_ENABLE_HTTPS
+#error "MeshDog needs CONFIG_ESP_HTTP_CLIENT_ENABLE_HTTPS=y"
+#endif
+#if !defined(CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_MAX_CERTS) || CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_MAX_CERTS < 50
+#error "MeshDog needs the CA bundle with room for its certificates (CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_MAX_CERTS)"
+#endif
+
 #ifndef MESHDOG_UPDATE_REPO
 #define MESHDOG_UPDATE_REPO "agoeee/firmware_hotdog"
 #endif
@@ -78,7 +86,11 @@ bool findRelease()
     esp_http_client_cleanup(c);
     bool ok = false;
     if (err != ESP_OK || code != 200) {
-        snprintf(result, sizeof(result), "could not reach GitHub (%d)", err != ESP_OK ? (int)err : code);
+        if (err != ESP_OK)
+            snprintf(result, sizeof(result), "could not reach GitHub (%s)", esp_err_to_name(err));
+        else
+            snprintf(result, sizeof(result), "GitHub answered %d", code);
+        LOG_WARN("MeshDog update check: %s", result);
     } else {
         // "tag_name": "meshdog-2.8.4.abc1234-abc1234"
         const char *t = strstr(body.buf, "\"tag_name\"");
@@ -121,14 +133,14 @@ void run(void *)
     }
     // The running version (e.g. 2.8.4.31d3496) is part of the release tag
     if (strstr(newVersion, optstr(APP_VERSION))) {
-        snprintf(result, sizeof(result), "Device is up to date");
+        snprintf(result, sizeof(result), "Up to date");
         state = State::Done;
         vTaskDelete(nullptr);
         return;
     }
     if (onlyCheck) {
         const char *v = strncmp(newVersion, "meshdog-", 8) ? newVersion : newVersion + 8; // the tag, shorter
-        snprintf(result, sizeof(result), "Update available: %.40s", v);
+        snprintf(result, sizeof(result), "Update available (%.40s)", v);
         state = State::Done;
         vTaskDelete(nullptr);
         return;
@@ -162,6 +174,7 @@ void run(void *)
         state = State::Installed;
     } else {
         snprintf(result, sizeof(result), "update failed (%s)", esp_err_to_name(err));
+        LOG_WARN("MeshDog update: %s", result);
         state = State::Done;
     }
     vTaskDelete(nullptr);

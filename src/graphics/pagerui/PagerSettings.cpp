@@ -252,8 +252,6 @@ const Field F_ROOT[] = {
     F_LINK("Network", P_NETWORK),    F_LINK("Security", P_SECURITY),
     F_LINK("Modules", P_MODULES),    F_LINK("Maintenance", P_MAINT),
     F_LINK("About", P_ABOUT),
-    F_ACT("Restart", ACT_REBOOT).ask(),
-    F_ACT("Shut down", ACT_SHUTDOWN).ask(),
 };
 
 const Field F_USER[] = {
@@ -338,8 +336,6 @@ const Field F_POSITION[] = {
 };
 
 const Field F_POWER[] = {
-    F_ACT("Reboot", ACT_REBOOT).ask(),
-    F_ACT("Shut down", ACT_SHUTDOWN).ask(),
     F_BOOL("Power saving", config.power.is_power_saving).note("sleeps; not for handhelds with a phone"),
     F_INT("Shutdown on battery", config.power.on_battery_shutdown_after_secs, 0, U32).note("s after power loss, 0 = never"),
     F_FLOAT("ADC multiplier", config.power.adc_multiplier_override, 0, 6).note("battery reading fix, 0 = default"),
@@ -597,6 +593,7 @@ const Field F_ABOUT[] = {
     F_INFO("Uptime", INFO_UPTIME),          F_INFO("Battery", INFO_BATTERY),   F_INFO("Channel use", INFO_CHANNEL_UTIL),
     F_INFO("Airtime (1 h)", INFO_AIR_UTIL), F_INFO("Nodes", INFO_NODES),       F_INFO("Signal", INFO_SIGNAL),
     F_INFO("Storage", INFO_STORAGE),        F_LINK("Diagnostics", P_DIAG),
+    F_ACT("Restart", ACT_REBOOT).ask(),     F_ACT("Shut down", ACT_SHUTDOWN).ask(),
 };
 
 // Measurements for the optimization pass, refreshed each second

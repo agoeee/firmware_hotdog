@@ -207,12 +207,8 @@ int main()
     keys(a, Key::Back, 2);
 
     // Maintenance actions ask first
-    keys(a, Key::Next, 20); // the last rows: Maintenance, About, Restart, Shut down
-    keys(a, Key::Prev);
-    a.input(Key::Press); // Restart, straight from the top level, asks first
-    assert(fake.actions == 0);
-    a.input(Key::Back);
-    keys(a, Key::Prev, 2);
+    keys(a, Key::Next, 20); // the last rows: Maintenance, About
+    a.input(Key::Prev);
     a.input(Key::Press); // Maintenance
     shot(a, "maintenance", 2050);
     a.input(Key::Press); // Back up settings, the first row without WiFi
@@ -223,6 +219,19 @@ int main()
     a.input(Key::Press);
     a.input(Key::Press);
     assert(fake.actions == 1 && fake.lastAction == ACT_BACKUP);
+    a.input(Key::Back);
+    // Restart and Shut down live at the end of About, and ask first
+    a.input(Key::Next);
+    a.input(Key::Press); // About
+    keys(a, Key::Next, 30);
+    shot(a, "about_power", 2150);
+    a.input(Key::Press); // Shut down
+    assert(fake.actions == 1 && settings.editing());
+    a.input(Key::Back);
+    a.input(Key::Prev);
+    a.input(Key::Press);
+    a.input(Key::Press); // Restart
+    assert(fake.actions == 2 && fake.lastAction == ACT_REBOOT);
     a.input(Key::Back);
 
     // Leaving with changes asks; choose Save

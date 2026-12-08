@@ -24,6 +24,14 @@
 #include <freertos/task.h>
 #include <math.h>
 
+// Built without these, every HTTPS request fails before it starts (see the meshdog env's custom_sdkconfig)
+#if !CONFIG_ESP_HTTP_CLIENT_ENABLE_HTTPS
+#error "MeshDog needs CONFIG_ESP_HTTP_CLIENT_ENABLE_HTTPS=y"
+#endif
+#if !defined(CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_MAX_CERTS) || CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_MAX_CERTS < 50
+#error "MeshDog needs the CA bundle with room for its certificates (CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_MAX_CERTS)"
+#endif
+
 namespace
 {
 const char *const DEFAULT_URL = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}";
