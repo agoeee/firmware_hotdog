@@ -196,6 +196,8 @@ class Settings
     const Staged &staged() const { return *_staged; }
     const Staged &live() const { return *_live; }
     bool editing() const { return _mode != Mode::Browse; }
+    int rowCount() const { return _rowCount; }
+    int index() const { return _stack[_depth].index; }
     const char *notice() const { return _notice.text; }
 
   private:

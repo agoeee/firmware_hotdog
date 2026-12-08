@@ -28,6 +28,7 @@ static void shot(App &a, const char *name, uint32_t t)
 struct Fake : SettingsBackend {
     Staged device{};
     int applied = 0, actions = 0, lastAction = 0;
+    uint32_t fired = 0; // every action id that reached the firmware
     bool configChanged = false, channelChanged = false, ownerChanged = false;
     Fake()
     {
@@ -61,6 +62,7 @@ struct Fake : SettingsBackend {
     {
         actions++;
         lastAction = id;
+        fired |= 1u << id;
     }
     void info(int id, char *buf, size_t n) override { snprintf(buf, n, "info %d", id); }
     void randomBytes(uint8_t *buf, size_t n) override
@@ -325,6 +327,53 @@ int main()
         big.input(Key::Press);
         shot(big, "large_picker", 3200);
         largeText = false;
+    }
+
+    // Walk every row of every page: open it, confirm or commit what it asks, come back. Every action in the
+    // tables must reach the firmware, and every page must be reachable without getting stuck.
+    {
+        Fake walkFake;
+        Settings w(walkFake);
+        w.open();
+        int pagesSeen = 0, rowsSeen = 0;
+        struct Walker {
+            Settings &w;
+            int &pages, &rowsSeen;
+            void go(int d, uint32_t &t)
+            {
+                pages++;
+                for (int i = 0; i < w.rowCount() && i < 64; i++) {
+                    while (w.index() > i)
+                        w.input(Key::Prev, 0, t);
+                    while (w.index() < i)
+                        w.input(Key::Next, 0, t);
+                    assert(w.index() == i);
+                    rowsSeen++;
+                    w.input(Key::Press, 0, t += 50);
+                    if (w.depth() > d) {
+                        if (d < 3)
+                            go(d + 1, t);
+                        for (int k = 0; k < 8 && w.depth() > d; k++)
+                            w.input(Key::Back, 0, t += 50);
+                        assert(w.depth() == d);
+                    } else if (w.editing()) {
+                        w.input(Key::Press, 0, t += 50); // confirm an action, take a pick, commit an edit
+                        for (int k = 0; k < 4 && w.editing(); k++)
+                            w.input(Key::Cancel, 0, t += 50);
+                        assert(!w.editing());
+                    }
+                    w.draw(c, t);
+                }
+            }
+        } walker{w, pagesSeen, rowsSeen};
+        uint32_t t = 5000;
+        walker.go(0, t);
+        printf("walk: %d pages, %d rows, %d actions, %d saves\n", pagesSeen, rowsSeen, walkFake.actions, walkFake.applied);
+        for (int id = ACT_REBOOT; id <= ACT_WIFI_UPDATE; id++) {
+            if (!(walkFake.fired & (1u << id)))
+                printf("action %d never reached the firmware\n", id);
+            assert(walkFake.fired & (1u << id));
+        }
     }
 
     // Every page renders, every row can be visited, random input never breaks anything

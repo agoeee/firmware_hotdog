@@ -275,7 +275,7 @@ void Hunt::draw(lgfx::LGFXBase &g, uint32_t now)
         text(g, line, 8, 180, p.hopsOut ? quality(1) : TEXT);
     }
 
-    text(g, "wheel: node  enter: ping  m: mark  r: record  c: clear  esc: back", 8, 204, ACCENT_DIM);
+    text(g, "wheel: node  enter: ping  m: mark  r: record  c: clear  bksp: back", 8, 204, ACCENT_DIM);
     _note.draw(g, now, 176);
 }
 

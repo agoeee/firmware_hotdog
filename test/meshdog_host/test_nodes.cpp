@@ -152,6 +152,17 @@ int main()
     a.input(Key::Next);  // past Send message
     a.input(Key::Press); // traceroute
     assert(fake.acts == 1 && fake.last == NodeAction::Traceroute);
+    // every other action on the list reaches the firmware, in order
+    {
+        static const NodeAction rest[] = {NodeAction::RequestPosition, NodeAction::RequestInfo, NodeAction::Favorite,
+                                          NodeAction::Mute, NodeAction::Ignore};
+        for (NodeAction want : rest) {
+            a.input(Key::Next);
+            a.input(Key::Press);
+            assert(fake.last == want && nodes.depth() == 1);
+        }
+        fake.acts = 1;
+    }
     for (int i = 0; i < 16; i++)
         a.input(Key::Next);
     shot(a, "detail_more", 10000);
