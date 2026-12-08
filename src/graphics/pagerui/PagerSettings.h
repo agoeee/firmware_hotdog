@@ -130,6 +130,7 @@ enum ActionId : int {
     ACT_SD_BACKUP,
     ACT_SD_RESTORE,
     ACT_SD_EXPORT,
+    ACT_WIFI_UPDATE,
 };
 enum InfoId : int {
     INFO_FIRMWARE = 1,

@@ -3,6 +3,7 @@
 #include "configuration.h"
 
 #if defined(PAGER_UI) && defined(HAS_SDCARD)
+#include "PagerSd.h"
 #include "PagerTiles.h"
 #include "SPILock.h"
 #include <SD.h>
@@ -10,6 +11,8 @@
 bool pagerReadTile(int z, int x, int y, uint8_t *buf, size_t cap, size_t *len, bool *png)
 {
     static const char *const exts[] = {"png", "jpg"};
+    if (!pagerSdCardReady()) // mounts a card put in after start
+        return false;
     concurrency::LockGuard guard(spiLock); // the card shares its bus with the radio and the display
     if (SD.cardType() == CARD_NONE)
         return false;

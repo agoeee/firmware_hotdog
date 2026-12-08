@@ -175,5 +175,20 @@ int main()
     shot(a, "recording_no_fix", t += 100);
     a.input(Key::Char, 'r');
     assert(!log.recording);
+    // no SD card: recording does not start
+    static bool card = false;
+    log.cardReady = [] { return card; };
+    a.input(Key::Char, 'r');
+    assert(!log.recording);
+    shot(a, "recording_needs_card", t += 100);
+    card = true;
+    a.input(Key::Char, 'r');
+    assert(log.recording);
+    // the card pulled while recording: the firmware stops it, the screen says so once
+    log.recording = false;
+    log.cardMissing = true;
+    a.drawFrame(c);
+    assert(!log.cardMissing);
+    log.cardReady = nullptr;
     puts("hunt checks passed");
 }

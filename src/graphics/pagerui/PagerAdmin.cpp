@@ -10,6 +10,7 @@
 #include "PagerAdmin.h"
 #include "PagerChatBackend.h"
 #include "PagerTheme.h"
+#include "PagerOta.h"
 #include "PagerSd.h"
 #include "PagerUi.h"
 #include "Power.h"
@@ -103,6 +104,10 @@ class FirmwareSettings : public pagerui::SettingsBackend
         // The SD card's own: done here, without an admin message (restore then restores the copy it made)
         if (id == pagerui::ACT_SD_BACKUP) {
             pagerSdBackup(_note, sizeof(_note));
+            return;
+        }
+        if (id == pagerui::ACT_WIFI_UPDATE) {
+            pagerOtaStart(_note, sizeof(_note));
             return;
         }
         if (id == pagerui::ACT_SD_EXPORT) {

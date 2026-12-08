@@ -38,7 +38,8 @@ class HuntLog
     bool recording = false;
     uint32_t logged = 0;      // rows written since recording started
     bool waitingForFix = false; // the last packet came without a position to log it at
-    bool cardMissing = false;
+    bool cardMissing = false;   // recording stopped because the card went away
+    bool (*cardReady)() = nullptr; // set by the firmware: recording only starts with a card in
 
     void add(const HuntSample &s)
     {

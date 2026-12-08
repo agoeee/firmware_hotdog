@@ -1,0 +1,266 @@
+// The download runs in its own FreeRTOS task on core 0 (the mesh, the radio and the UI share core 1), using
+// ESP-IDF's HTTP client and HTTPS OTA with the built-in certificate bundle, so GitHub's certificate is checked.
+#include "configuration.h"
+
+#if defined(PAGER_UI)
+#include "PagerOta.h"
+#include <stdio.h>
+#include <string.h>
+
+#if HAS_WIFI
+#include "mesh/wifi/WiFiAPClient.h"
+#include <WiFi.h>
+#include <esp_crt_bundle.h>
+#include <esp_heap_caps.h>
+#include <esp_http_client.h>
+#include <esp_https_ota.h>
+#include <esp_image_format.h>
+#include <esp_ota_ops.h>
+#include <esp_partition.h>
+#include <esp_task_wdt.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
+#ifndef MESHDOG_UPDATE_REPO
+#define MESHDOG_UPDATE_REPO "agoeee/firmware_hotdog"
+#endif
+
+namespace
+{
+enum class State : uint8_t { Idle, Checking, Downloading, Done, Installed };
+volatile State state = State::Idle;
+volatile int percent = 0;
+char result[72] = "";
+char assetUrl[256] = "";
+char newVersion[48] = "";
+
+// The release list answer, collected as it streams in (PSRAM: it can be tens of KB)
+struct Body {
+    char *buf;
+    size_t len, cap;
+};
+
+esp_err_t collect(esp_http_client_event_t *e)
+{
+    if (e->event_id == HTTP_EVENT_ON_DATA && e->user_data) {
+        Body *b = (Body *)e->user_data;
+        const size_t room = b->cap - 1 - b->len;
+        const size_t n = (size_t)e->data_len < room ? (size_t)e->data_len : room;
+        memcpy(b->buf + b->len, e->data, n);
+        b->len += n;
+        b->buf[b->len] = 0;
+    }
+    return ESP_OK;
+}
+
+// The update file of the newest release: the .bin asset without "factory" in its name
+bool findRelease()
+{
+    Body body{(char *)heap_caps_malloc(64 * 1024, MALLOC_CAP_SPIRAM), 0, 64 * 1024};
+    if (!body.buf) {
+        snprintf(result, sizeof(result), "no memory for the check");
+        return false;
+    }
+    body.buf[0] = 0;
+    esp_http_client_config_t cfg = {};
+    cfg.url = "https://api.github.com/repos/" MESHDOG_UPDATE_REPO "/releases/latest";
+    cfg.crt_bundle_attach = esp_crt_bundle_attach;
+    cfg.event_handler = collect;
+    cfg.user_data = &body;
+    cfg.timeout_ms = 15000;
+    cfg.buffer_size = 2048;
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    esp_http_client_set_header(c, "User-Agent", "MeshDog");
+    esp_http_client_set_header(c, "Accept", "application/vnd.github+json");
+    const esp_err_t err = esp_http_client_perform(c);
+    const int code = esp_http_client_get_status_code(c);
+    esp_http_client_cleanup(c);
+    bool ok = false;
+    if (err != ESP_OK || code != 200) {
+        snprintf(result, sizeof(result), "could not reach GitHub (%d)", err != ESP_OK ? (int)err : code);
+    } else {
+        // "tag_name": "meshdog-2.8.4.abc1234-abc1234"
+        const char *t = strstr(body.buf, "\"tag_name\"");
+        if (t && (t = strchr(t + 10, '"'))) {
+            const char *e = strchr(t + 1, '"');
+            if (e) {
+                snprintf(newVersion, sizeof(newVersion), "%.*s", (int)(e - t - 1), t + 1);
+            }
+        }
+        // Each "browser_download_url": "https://.../firmware-tlora-pager-meshdog-....bin"
+        for (const char *p = body.buf; (p = strstr(p, "\"browser_download_url\"")) != nullptr; p++) {
+            const char *s = strchr(p + 22, '"');
+            const char *e = s ? strchr(s + 1, '"') : nullptr;
+            if (!e)
+                break;
+            const int len = (int)(e - s - 1);
+            const char *u = s + 1;
+            const bool bin = len > 4 && !strncmp(u + len - 4, ".bin", 4);
+            const bool factory = memmem(u, len, "factory", 7) != nullptr;
+            if (bin && !factory && len < (int)sizeof(assetUrl)) {
+                snprintf(assetUrl, sizeof(assetUrl), "%.*s", len, u);
+                ok = true;
+                break;
+            }
+        }
+        if (!ok)
+            snprintf(result, sizeof(result), "no update file in the newest release");
+    }
+    heap_caps_free(body.buf);
+    return ok;
+}
+
+void run(void *)
+{
+    state = State::Checking;
+    if (!findRelease()) {
+        state = State::Done;
+        vTaskDelete(nullptr);
+        return;
+    }
+    // The running version (e.g. 2.8.4.31d3496) is part of the release tag
+    if (strstr(newVersion, optstr(APP_VERSION))) {
+        snprintf(result, sizeof(result), "up to date (%s)", optstr(APP_VERSION));
+        state = State::Done;
+        vTaskDelete(nullptr);
+        return;
+    }
+    state = State::Downloading;
+    percent = 0;
+    esp_http_client_config_t http = {};
+    http.url = assetUrl;
+    http.crt_bundle_attach = esp_crt_bundle_attach;
+    http.timeout_ms = 20000;
+    http.buffer_size = 4096;
+    http.buffer_size_tx = 2048;
+    http.keep_alive_enable = true;
+    esp_https_ota_config_t ota = {};
+    ota.http_config = &http;
+    esp_https_ota_handle_t h = nullptr;
+    esp_err_t err = esp_https_ota_begin(&ota, &h);
+    if (err == ESP_OK) {
+        const int total = esp_https_ota_get_image_size(h);
+        while ((err = esp_https_ota_perform(h)) == ESP_ERR_HTTPS_OTA_IN_PROGRESS) {
+            if (total > 0)
+                percent = (int)((int64_t)esp_https_ota_get_image_len_read(h) * 100 / total);
+        }
+        if (err == ESP_OK && esp_https_ota_is_complete_data_received(h))
+            err = esp_https_ota_finish(h); // checks the image and makes it the one to boot
+        else
+            esp_https_ota_abort(h);
+    }
+    if (err == ESP_OK) {
+        snprintf(result, sizeof(result), "installed %s - restarting", newVersion);
+        state = State::Installed;
+    } else {
+        snprintf(result, sizeof(result), "update failed (%s)", esp_err_to_name(err));
+        state = State::Done;
+    }
+    vTaskDelete(nullptr);
+}
+} // namespace
+
+bool pagerOtaStart(char *note, size_t n)
+{
+    if (state == State::Checking || state == State::Downloading) {
+        snprintf(note, n, "already updating");
+        return false;
+    }
+    if (!isWifiAvailable() || !WiFi.isConnected()) {
+        snprintf(note, n, "connect to WiFi first (Settings > Network)");
+        return false;
+    }
+    state = State::Checking;
+    result[0] = 0;
+    // Core 0: WiFi's own core, away from the mesh on core 1. TLS wants a roomy stack.
+    if (xTaskCreatePinnedToCore(run, "meshdogOta", 8192, nullptr, 1, nullptr, 0) != pdPASS) {
+        state = State::Idle;
+        snprintf(note, n, "could not start the update");
+        return false;
+    }
+    snprintf(note, n, "checking for an update...");
+    return true;
+}
+
+bool pagerOtaStatus(char *note, size_t n, bool &done, bool &restart)
+{
+    done = restart = false;
+    switch (state) {
+    case State::Idle:
+        return false;
+    case State::Checking:
+        snprintf(note, n, "checking for an update...");
+        return true;
+    case State::Downloading:
+        snprintf(note, n, "downloading %s %d%%", newVersion, (int)percent);
+        return true;
+    case State::Installed:
+        restart = true;
+        // fall through
+    case State::Done:
+        done = true;
+        snprintf(note, n, "%s", result);
+        state = State::Idle;
+        return true;
+    }
+    return false;
+}
+
+void pagerOtaFinishAtBoot(void (*status)(const char *))
+{
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    if (!running || running->subtype != ESP_PARTITION_SUBTYPE_APP_OTA_1)
+        return;
+    const esp_partition_t *first =
+        esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
+    if (!first)
+        return;
+    // How long the image in this slot is
+    esp_image_metadata_t meta = {};
+    const esp_partition_pos_t pos = {running->address, running->size};
+    if (esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &pos, &meta) != ESP_OK || !meta.image_len || meta.image_len > first->size)
+        return;
+    if (status)
+        status("finishing the update...");
+    // A 64 KB block at a time: erase, then copy, minding the watchdog between blocks
+    static uint8_t chunk[4096];
+    const size_t block = 64 * 1024;
+    for (size_t at = 0; at < meta.image_len; at += block) {
+        const size_t end = at + block < meta.image_len ? at + block : meta.image_len;
+        const size_t eraseLen = ((end - at) + 4095) & ~(size_t)4095;
+        if (esp_partition_erase_range(first, at, eraseLen) != ESP_OK)
+            return; // the second slot still boots; the copy is tried again next start
+        for (size_t off = at; off < end; off += sizeof(chunk)) {
+            const size_t n = end - off < sizeof(chunk) ? end - off : sizeof(chunk);
+            if (esp_partition_read(running, off, chunk, n) != ESP_OK || esp_partition_write(first, off, chunk, n) != ESP_OK)
+                return;
+        }
+        esp_task_wdt_reset();
+    }
+    // Only a copy that checks out becomes the one to boot
+    esp_image_metadata_t check = {};
+    const esp_partition_pos_t firstPos = {first->address, first->size};
+    if (esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &firstPos, &check) != ESP_OK || check.image_len != meta.image_len)
+        return;
+    if (esp_ota_set_boot_partition(first) == ESP_OK) {
+        if (status)
+            status("update done - restarting...");
+        delay(300);
+        esp_restart();
+    }
+}
+
+#else
+bool pagerOtaStart(char *note, size_t n)
+{
+    snprintf(note, n, "no WiFi in this build");
+    return false;
+}
+bool pagerOtaStatus(char *, size_t, bool &done, bool &restart)
+{
+    done = restart = false;
+    return false;
+}
+void pagerOtaFinishAtBoot(void (*)(const char *)) {}
+#endif
+#endif

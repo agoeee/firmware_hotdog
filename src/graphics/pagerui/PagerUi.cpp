@@ -13,6 +13,8 @@
 #include "PagerHunt.h"
 #include "PagerMap.h"
 #include "PagerNodesBackend.h"
+#include "PagerOta.h"
+#include "PagerSd.h"
 #include "PagerPower.h"
 #include "PagerSettings.h"
 #include "PagerTheme.h"
@@ -325,6 +327,7 @@ class PagerUiThread : public concurrency::OSThread
         _app.nodes = inPsram<pagerui::Nodes>(pagerNodesBackend());
         _app.chats = inPsram<pagerui::Chats>(pagerChatStore(), pagerChatBackend());
         _app.map = makeMap();
+        pagerHuntLog().cardReady = pagerSdCardReady;
         _app.hunt = inPsram<pagerui::Hunt>(pagerHuntLog(), pagerNodesBackend());
         _app.gps = inPsram<pagerui::Gps>(gpsBackend);
         if (inputBroker)
@@ -626,6 +629,15 @@ class PagerUiThread : public concurrency::OSThread
             m.minutesToFull = gauge.minutesToFull;
         }
         pagerPowerScreen(_awake, true); // WiFi switched on while dark wants full speed
+        char ota[72];
+        bool otaDone, otaRestart;
+        if (pagerOtaStatus(ota, sizeof(ota), otaDone, otaRestart)) { // an update over WiFi: show how it goes
+            if (!_awake)
+                wake();
+            _app.say(ota, millis());
+            if (otaRestart && !rebootAtMsec)
+                rebootAtMsec = millis() + 3000; // the usual restart: chats and settings are saved first
+        }
         m.gpsFix = gpsStatus && gpsStatus->getHasLock();
         m.signal = pagerSignalBars();
         m.unread = pagerChatStore().unreadTotal();
@@ -766,6 +778,11 @@ void showPagerBootStatus(const char *status)
     // Threads only run once setup() returns, so the UI cannot have drawn yet
     if (!sharedCanvas->getBuffer())
         return;
+    static bool otaChecked = false;
+    if (!otaChecked) { // an update installed over WiFi is finished first (it restarts when done)
+        otaChecked = true;
+        pagerOtaFinishAtBoot(showPagerBootStatus);
+    }
     pagerui::drawSplash(*sharedCanvas, status, "v" xstr(APP_VERSION_SHORT));
     concurrency::LockGuard guard(spiLock);
     sharedCanvas->pushSprite(0, 0);

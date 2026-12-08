@@ -573,6 +573,7 @@ const Field F_MAINT[] = {
     F_ACT("Back up to SD card", ACT_SD_BACKUP).ask().note("settings, channels and keys"),
     F_ACT("Restore from SD card", ACT_SD_RESTORE).ask().note("restarts"),
     F_ACT("Export chats to SD card", ACT_SD_EXPORT).note("as chats.txt"),
+    F_ACT("Update over WiFi", ACT_WIFI_UPDATE).ask().note("newest MeshDog release"),
     F_ACT("Clear node list", ACT_NODEDB_RESET).ask().note("keeps favourites"),
     F_ACT("Reset settings", ACT_FACTORY_CONFIG).ask().note("keeps keys and node list"),
     F_ACT("Factory reset", ACT_FACTORY_DEVICE).ask().note("erases everything, new keys"),

@@ -81,7 +81,10 @@ void huntHeard(const meshtastic_MeshPacket &p)
     log.add(s);
     if (log.recording) { // coverage logging: this packet, where we stood when it arrived
         const int r = pagerSdCoverageRow(p.from, s.tx, s.hops, s.snr, s.rssi);
-        log.cardMissing = r < 0;
+        if (r < 0) { // no card, or it was pulled: recording needs one, so it stops
+            log.recording = false;
+            log.cardMissing = true;
+        }
         log.waitingForFix = r == 0;
         if (r > 0)
             log.logged++;

@@ -2,11 +2,11 @@
 #include "configuration.h"
 
 #if defined(PAGER_UI)
+#include "FSCommon.h" // defines FSCom, which the check below needs (without it all of this compiled out)
 #include "PagerSd.h"
 #include <stdio.h>
 
 #if defined(HAS_SDCARD) && defined(FSCom)
-#include "FSCommon.h"
 #include "GPSStatus.h"
 #include "NodeDB.h"
 #include "PagerChatBackend.h"
@@ -25,15 +25,39 @@ const char *const BACKUP = "/meshdog/backup.proto";
 const char *const CHATS = "/meshdog/chats.txt";
 const char *const COVERAGE = "/meshdog/coverage.csv";
 
+// Mounts the card if it is not: one put in after start, or one the start-up mount missed (that runs at
+// the variant's 75 MHz, more than cards manage in SPI mode over these pins). Tries a speed cards handle,
+// then a slow one; at most every 3 s while there is none, as a try takes a moment.
+bool mount()
+{
+    static bool ours = false; // mounted here at a speed that reads reliably (the start-up one may not)
+    if (ours && SD.cardType() != CARD_NONE)
+        return true;
+    static uint32_t triedAt = 0;
+    static bool tried = false;
+    if (tried && millis() - triedAt < 3000)
+        return false;
+    tried = true;
+    triedAt = millis();
+    static const uint32_t speeds[] = {20000000, 4000000};
+    concurrency::LockGuard g(spiLock);
+    for (uint32_t hz : speeds) {
+        SD.end();
+        if (SD.begin(SDCARD_CS, SPI, hz) && SD.cardType() != CARD_NONE) {
+            ours = true;
+            LOG_INFO("MeshDog: SD card mounted at %u MHz, %u MB", (unsigned)(hz / 1000000),
+                     (unsigned)(SD.cardSize() / (1024 * 1024)));
+            return true;
+        }
+    }
+    LOG_INFO("MeshDog: no SD card (or not FAT formatted)");
+    return false;
+}
+
 bool cardPresent(char *note, size_t n)
 {
-    if (SD.cardType() == CARD_NONE) { // put in after start: mount it now
-        concurrency::LockGuard g(spiLock);
-        SD.end();
-        SD.begin(SDCARD_CS, SPI, SD_SPI_FREQUENCY);
-    }
-    if (SD.cardType() == CARD_NONE) {
-        snprintf(note, n, "no SD card");
+    if (!mount()) {
+        snprintf(note, n, "no SD card found (FAT32?)");
         return false;
     }
     return true;
@@ -180,9 +204,15 @@ bool pagerSdExportChats(char *note, size_t n)
     return true;
 }
 
+bool pagerSdCardReady()
+{
+    char note[16];
+    return cardPresent(note, sizeof(note));
+}
+
 int pagerSdCoverageRow(uint32_t from, uint8_t relay, int hops, float snr, int rssi)
 {
-    if (SD.cardType() == CARD_NONE)
+    if (!mount())
         return -1;
     if (!gpsStatus || (!gpsStatus->getLatitude() && !gpsStatus->getLongitude()))
         return 0;
@@ -240,6 +270,10 @@ bool pagerSdRestore(char *note, size_t n)
 bool pagerSdExportChats(char *note, size_t n)
 {
     return pagerSdBackup(note, n);
+}
+bool pagerSdCardReady()
+{
+    return false;
 }
 int pagerSdCoverageRow(uint32_t, uint8_t, int, float, int)
 {
