@@ -53,7 +53,16 @@ bool changedArea(const uint16_t *frame, uint16_t *shown, int width, int y, int r
     return true;
 }
 
-void drawSplash(lgfx::LGFXBase &g, const char *status, const char *version)
+void drawSplashBar(lgfx::LGFXBase &g, float progress)
+{
+    progress = progress < 0 ? 0 : progress > 1 ? 1 : progress;
+    const int fill = (int)(SPLASH_BAR_W * progress);
+    g.fillRoundRect(SPLASH_BAR_X, SPLASH_BAR_Y, SPLASH_BAR_W, SPLASH_BAR_H, 3, rgb(g, LINE));
+    if (fill >= SPLASH_BAR_H)
+        g.fillRoundRect(SPLASH_BAR_X, SPLASH_BAR_Y, fill, SPLASH_BAR_H, 3, rgb(g, ACCENT));
+}
+
+void drawSplash(lgfx::LGFXBase &g, const char *status, const char *version, float progress)
 {
     g.fillScreen(rgb(g, BG));
     const int ground = 186;
@@ -68,6 +77,8 @@ void drawSplash(lgfx::LGFXBase &g, const char *status, const char *version)
     text(g, "a meshtastic pager", 222, 84, DIM);
     g.drawFastHLine(222, 106, 220, rgb(g, LINE));
     text(g, status, 222, 118, TEXT);
+    if (progress >= 0)
+        drawSplashBar(g, progress);
     text(g, version, WIDTH - 8, ground + 12, DIM, &fonts::Font2, lgfx::textdatum_t::top_right);
 }
 

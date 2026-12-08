@@ -58,7 +58,11 @@ struct Area {
 bool changedArea(const uint16_t *frame, uint16_t *shown, int width, int y, int rows, Area &out);
 
 // Shown while the firmware starts, before the App runs.
-void drawSplash(lgfx::LGFXBase &g, const char *status, const char *version);
+// progress: 0..1 for the boot bar under the status line, < 0 for none
+void drawSplash(lgfx::LGFXBase &g, const char *status, const char *version, float progress = -1);
+// The boot bar alone, for redrawing it as it creeps along between steps
+constexpr int SPLASH_BAR_X = 222, SPLASH_BAR_Y = 146, SPLASH_BAR_W = 220, SPLASH_BAR_H = 6;
+void drawSplashBar(lgfx::LGFXBase &g, float progress);
 
 class App
 {

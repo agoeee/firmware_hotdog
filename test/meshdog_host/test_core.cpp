@@ -159,7 +159,7 @@ int main()
         shot(b, "wrap.ppm", 0x00000200u);
     }
     {
-        drawSplash(c, "tuning the radio...", "v2.8.4.d7e4d33");
+        drawSplash(c, "tuning the radio...", "v2.8.4.d7e4d33", 0.55f);
         FILE *f = fopen("splash.ppm", "wb");
         fprintf(f, "P6\n480 222\n255\n");
         for (int y = 0; y < 222; y++)

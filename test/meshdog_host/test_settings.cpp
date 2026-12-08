@@ -215,17 +215,14 @@ int main()
     keys(a, Key::Prev, 2);
     a.input(Key::Press); // Maintenance
     shot(a, "maintenance", 2050);
-    a.input(Key::Press); // Restart and shut down
-    shot(a, "restart_menu", 2080);
-    a.input(Key::Press); // Reboot
-    shot(a, "confirm_reboot", 2100);
+    a.input(Key::Press); // Back up settings, the first row without WiFi
+    shot(a, "confirm_backup", 2100);
     assert(fake.actions == 0);
     a.input(Key::Back);
     assert(fake.actions == 0);
     a.input(Key::Press);
     a.input(Key::Press);
-    assert(fake.actions == 1 && fake.lastAction == ACT_REBOOT);
-    a.input(Key::Back);
+    assert(fake.actions == 1 && fake.lastAction == ACT_BACKUP);
     a.input(Key::Back);
 
     // Leaving with changes asks; choose Save

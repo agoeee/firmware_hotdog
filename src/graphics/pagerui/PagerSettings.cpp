@@ -55,7 +55,6 @@ enum PageId : uint8_t {
     P_MAINT,
     P_ABOUT,
     P_DIAG,
-    P_RESTART,
     P_UPDATE,
     P_COUNT
 };
@@ -339,6 +338,8 @@ const Field F_POSITION[] = {
 };
 
 const Field F_POWER[] = {
+    F_ACT("Reboot", ACT_REBOOT).ask(),
+    F_ACT("Shut down", ACT_SHUTDOWN).ask(),
     F_BOOL("Power saving", config.power.is_power_saving).note("sleeps; not for handhelds with a phone"),
     F_INT("Shutdown on battery", config.power.on_battery_shutdown_after_secs, 0, U32).note("s after power loss, 0 = never"),
     F_FLOAT("ADC multiplier", config.power.adc_multiplier_override, 0, 6).note("battery reading fix, 0 = default"),
@@ -574,7 +575,6 @@ bool wifiUp(const Staged &, int)
 }
 
 const Field F_MAINT[] = {
-    F_LINK("Restart and shut down", P_RESTART),
     F_LINK("Update over WiFi", P_UPDATE).when(wifiUp),
     F_ACT("Back up settings", ACT_BACKUP).ask().note("to internal flash"),
     F_ACT("Restore backup", ACT_RESTORE).ask().note("restarts"),
@@ -585,11 +585,6 @@ const Field F_MAINT[] = {
     F_ACT("Clear node list", ACT_NODEDB_RESET).ask().note("keeps favourites"),
     F_ACT("Reset settings", ACT_FACTORY_CONFIG).ask().note("keeps keys and node list"),
     F_ACT("Factory reset", ACT_FACTORY_DEVICE).ask().note("erases everything, new keys"),
-};
-
-const Field F_RESTART[] = {
-    F_ACT("Reboot", ACT_REBOOT).ask(),
-    F_ACT("Shut down", ACT_SHUTDOWN).ask(),
 };
 
 const Field F_UPDATE[] = {
@@ -650,7 +645,6 @@ const Page PAGES[P_COUNT] = {
     S_PAGE("MAINTENANCE", F_MAINT),
     S_PAGE("ABOUT", F_ABOUT),
     S_PAGE("DIAGNOSTICS", F_DIAG),
-    S_PAGE("RESTART AND SHUT DOWN", F_RESTART),
     S_PAGE("UPDATE OVER WIFI", F_UPDATE),
 };
 
@@ -1380,7 +1374,12 @@ void Settings::draw(lgfx::LGFXBase &g, uint32_t now)
         }
         const bool isAction = f.kind == FK::Action;
         const bool danger = isAction && (f.hi == ACT_FACTORY_DEVICE || f.hi == ACT_FACTORY_CONFIG || f.hi == ACT_NODEDB_RESET);
-        const uint32_t labelColor = isAction ? (f.hi == ACT_SAVE ? AMBER : danger ? RED : ACCENT) : (sel ? TEXT : DIM);
+        // A menu of actions (Update over WiFi) reads as one: the same colour as the actions beside it
+        bool actionMenu = f.kind == FK::Link;
+        for (int i = 0; actionMenu && i < PAGES[f.hi].count; i++)
+            actionMenu = PAGES[f.hi].fields[i].kind == FK::Action;
+        const uint32_t labelColor =
+            isAction || actionMenu ? (f.hi == ACT_SAVE && isAction ? AMBER : danger ? RED : ACCENT) : (sel ? TEXT : DIM);
         text(g, label, 10, y + 1, labelColor, body());
         g.setFont(body());
         const int labelW = g.textWidth(label);

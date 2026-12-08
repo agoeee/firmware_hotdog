@@ -320,6 +320,33 @@ struct EarlyInput {
 };
 EarlyInput earlyInput;
 
+// The boot screen's bar: start-up runs on core 1 in one go, so a small task on core 0 keeps the bar moving
+// until the UI's first frame replaces the boot screen. It draws only the bar, straight to the panel, and
+// only when the bus is free at that moment (it never waits for the lock, so it never holds anyone up).
+constexpr int BOOT_STEPS = 4; // the start-up's status lines
+volatile int bootStep = 0;
+volatile float bootBase = 0, bootTarget = 0, bootShown = 0;
+volatile bool bootOver = false;
+TaskHandle_t bootTask = nullptr;
+
+void bootBarTask(void *)
+{
+    while (!bootOver) {
+        vTaskDelay(pdMS_TO_TICKS(80));
+        const float next = bootShown + (bootTarget - bootShown) * 0.04f;
+        if (next - bootShown < 0.002f && bootShown < bootTarget)
+            continue; // too small a step to see
+        bootShown = next;
+        if (spiLock->lock(0)) {
+            if (!bootOver)
+                pagerui::drawSplashBar(*sharedPanel, bootShown);
+            spiLock->unlock();
+        }
+    }
+    bootTask = nullptr;
+    vTaskDelete(nullptr);
+}
+
 class PagerUiThread : public concurrency::OSThread
 {
   public:
@@ -347,6 +374,7 @@ class PagerUiThread : public concurrency::OSThread
   protected:
     int32_t runOnce() override
     {
+        bootOver = true; // the UI draws from here on: the boot bar's task ends
         if (_poweringOff)
             return 1000;
         const uint32_t now = millis();
@@ -800,6 +828,7 @@ PagerUiThread *pagerUiThread;
 
 } // namespace
 
+
 void showPagerBootStatus(const char *status)
 {
     setupDisplay();
@@ -811,10 +840,21 @@ void showPagerBootStatus(const char *status)
         otaChecked = true;
         pagerOtaFinishAtBoot(showPagerBootStatus);
     }
-    pagerui::drawSplash(*sharedCanvas, status, "v" xstr(APP_VERSION_SHORT));
-    concurrency::LockGuard guard(spiLock);
-    sharedCanvas->pushSprite(0, 0);
-    sharedPanel->setBrightness(pagerBrightness());
+    // Each step fills the bar a little further; between steps the bar creeps on towards the next one,
+    // so a slow step never looks frozen
+    bootStep++;
+    bootBase = bootStep / (float)(BOOT_STEPS + 1);
+    if (bootShown < bootBase)
+        bootShown = bootBase;
+    bootTarget = (bootStep + 1) / (float)(BOOT_STEPS + 1) * 0.97f;
+    pagerui::drawSplash(*sharedCanvas, status, "v" xstr(APP_VERSION_SHORT), bootShown);
+    {
+        concurrency::LockGuard guard(spiLock);
+        sharedCanvas->pushSprite(0, 0);
+        sharedPanel->setBrightness(pagerBrightness());
+    }
+    if (!bootTask)
+        xTaskCreatePinnedToCore(bootBarTask, "meshdogBoot", 3072, nullptr, 1, &bootTask, 0);
 }
 
 void pagerUiDeepSleep()

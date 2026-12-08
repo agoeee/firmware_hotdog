@@ -121,14 +121,14 @@ void run(void *)
     }
     // The running version (e.g. 2.8.4.31d3496) is part of the release tag
     if (strstr(newVersion, optstr(APP_VERSION))) {
-        snprintf(result, sizeof(result), "up to date (%s)", optstr(APP_VERSION));
+        snprintf(result, sizeof(result), "Device is up to date");
         state = State::Done;
         vTaskDelete(nullptr);
         return;
     }
     if (onlyCheck) {
         const char *v = strncmp(newVersion, "meshdog-", 8) ? newVersion : newVersion + 8; // the tag, shorter
-        snprintf(result, sizeof(result), "update available: %.40s", v);
+        snprintf(result, sizeof(result), "Update available: %.40s", v);
         state = State::Done;
         vTaskDelete(nullptr);
         return;
