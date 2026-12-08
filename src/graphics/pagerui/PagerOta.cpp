@@ -10,6 +10,7 @@
 #if HAS_WIFI
 #include "mesh/wifi/WiFiAPClient.h"
 #include <WiFi.h>
+#include <esp_attr.h>
 #include <esp_crt_bundle.h>
 #include <esp_heap_caps.h>
 #include <esp_http_client.h>
@@ -43,6 +44,21 @@ char assetUrl[256] = "";
 char newVersion[48] = "";
 bool onlyCheck = false;
 char lastResult[72] = "";
+
+// What the task is doing, kept through a restart (RTC memory survives a crash, not a power cut): if the
+// pager restarts mid-check, the Status row says where it stopped instead of nothing at all.
+constexpr uint32_t STEP_MAGIC = 0x4D444F54; // "MDOT"
+RTC_NOINIT_ATTR uint32_t stepMagic;
+RTC_NOINIT_ATTR char stepName[40];
+void step(const char *what)
+{
+    snprintf(stepName, sizeof(stepName), "%s", what ? what : "");
+    stepMagic = what ? STEP_MAGIC : 0;
+    if (what)
+        LOG_INFO("MeshDog update: %s (free internal %u, PSRAM %u)", what,
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+}
 
 // The release list answer, collected as it streams in (PSRAM: it can be tens of KB)
 struct Body {
@@ -79,12 +95,19 @@ bool findRelease()
     cfg.user_data = &body;
     cfg.timeout_ms = 15000;
     cfg.buffer_size = 2048;
+    step("connecting to GitHub");
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (!c) {
+        heap_caps_free(body.buf);
+        snprintf(result, sizeof(result), "could not start a connection");
+        return false;
+    }
     esp_http_client_set_header(c, "User-Agent", "MeshDog");
     esp_http_client_set_header(c, "Accept", "application/vnd.github+json");
     const esp_err_t err = esp_http_client_perform(c);
     const int code = esp_http_client_get_status_code(c);
     esp_http_client_cleanup(c);
+    step("reading the release");
     bool ok = false;
     if (err != ESP_OK || code != 200) {
         if (err != ESP_OK)
@@ -151,6 +174,7 @@ void run(void *)
     }
     state = State::Downloading;
     percent = 0;
+    step("downloading the update");
     esp_http_client_config_t http = {};
     http.url = assetUrl;
     http.crt_bundle_attach = esp_crt_bundle_attach;
@@ -229,6 +253,7 @@ bool pagerOtaStatus(char *note, size_t n, bool &done, bool &restart, int &pct)
         done = true;
         snprintf(note, n, "%s", result);
         snprintf(lastResult, sizeof(lastResult), "%s", result);
+        step(nullptr);
         state = State::Idle;
         return true;
     }
@@ -237,6 +262,15 @@ bool pagerOtaStatus(char *note, size_t n, bool &done, bool &restart, int &pct)
 
 void pagerOtaDescribe(char *buf, size_t n)
 {
+    static bool bootChecked = false;
+    if (!bootChecked) { // a check or update cut short by a restart
+        bootChecked = true;
+        if (stepMagic == STEP_MAGIC && state == State::Idle) {
+            stepName[sizeof(stepName) - 1] = 0;
+            snprintf(lastResult, sizeof(lastResult), "restarted while %s", stepName);
+            stepMagic = 0;
+        }
+    }
     if (state == State::Checking)
         snprintf(buf, n, "checking...");
     else if (state == State::Downloading)
