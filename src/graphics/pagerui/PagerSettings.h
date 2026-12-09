@@ -33,6 +33,7 @@ struct Staged {
     uint8_t uiTheme;           // MeshDog's own: the look, applied without a restart
     uint8_t uiLargeText;       // MeshDog's own: 1 for large text
     uint8_t uiKeyboardLight;   // the device UI config's keyboard light: off, on, while typing
+    uint8_t uiBrightness;      // MeshDog's own: the backlight level
 };
 
 enum class FK : uint8_t {

@@ -682,6 +682,11 @@ class PagerUiThread : public concurrency::OSThread
             m.minutesToFull = gauge.minutesToFull;
         }
         pagerPowerScreen(_awake, true); // WiFi switched on while dark wants full speed
+        if (!_brightnessChangedAt && _brightness != pagerBrightness()) { // a new level from Settings
+            _brightness = pagerBrightness();
+            if (_lit)
+                onBus([&] { _panel.setBrightness(_brightness); });
+        }
         // Downloads over WiFi: a progress bar while they run, then a note on how they ended. The update
         // comes first if both run; it keeps the screen lit, as a restart follows it.
         char note[72], detail[32];

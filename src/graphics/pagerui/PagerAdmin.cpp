@@ -74,12 +74,15 @@ class FirmwareSettings : public pagerui::SettingsBackend
         out.uiTheme = (uint8_t)pagerui::themeId();
         out.uiLargeText = pagerui::largeText ? 1 : 0;
         out.uiKeyboardLight = (uint8_t)uiconfig.keyboard_backlight;
+        out.uiBrightness = pagerBrightness();
     }
 
     bool apply(const Staged &live, const Staged &st, char *msg, size_t n) override
     {
         if (live.uiTheme != st.uiTheme) // ours alone: no admin message, no restart
             pagerStoreTheme(st.uiTheme);
+        if (live.uiBrightness != st.uiBrightness) // the screen takes it up within a second
+            pagerStoreBrightness(st.uiBrightness);
         if (live.uiLargeText != st.uiLargeText)
             pagerStoreLargeText(st.uiLargeText != 0);
         if (live.uiKeyboardLight != st.uiKeyboardLight) { // kept where Alt+Space keeps it
