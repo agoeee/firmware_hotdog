@@ -99,6 +99,11 @@ class Hunt
     HuntLog &_log;
     NodesBackend &_nodes;
     uint8_t _filter = 0; // only this transmitter, 0 for all
+    // resolve() scans the node list; the screen asks twice a frame, so answers are kept until a packet arrives
+    mutable struct {
+        uint8_t tx;
+        uint32_t num, version;
+    } _known[2] = {};
     uint32_t _mark[MARKS] = {};
     int _marks = 0;
     Notice _note;

@@ -49,10 +49,14 @@ int Hunt::heardNodes(uint8_t *out, int max) const
 
 uint32_t Hunt::resolve(uint8_t tx) const
 {
+    auto &slot = _known[0].tx == tx ? _known[0] : _known[1].tx == tx ? _known[1] : _known[_known[0].version > _known[1].version];
+    if (slot.tx == tx && slot.version == _log.version() + 1)
+        return slot.num;
+    slot = {tx, 0, _log.version() + 1}; // +1: version 0 is a real version, an empty slot is not
     for (int i = 0; i < _log.count(); i++) { // a packet that came direct names the node in full
         const HuntSample &s = _log.get(i);
         if (s.hops == 0 && (s.from & 0xFF) == tx)
-            return s.from;
+            return slot.num = s.from;
     }
     uint32_t found = 0;
     NodeInfo info;
@@ -60,10 +64,10 @@ uint32_t Hunt::resolve(uint8_t tx) const
         if (!_nodes.node(i, info, false) || (info.num & 0xFF) != tx)
             continue;
         if (found)
-            return 0; // two nodes share the byte: cannot tell which
+            return slot.num = 0; // two nodes share the byte: cannot tell which
         found = info.num;
     }
-    return found;
+    return slot.num = found;
 }
 
 void Hunt::name(uint8_t tx, char *out, size_t n) const

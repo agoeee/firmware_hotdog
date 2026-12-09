@@ -179,19 +179,12 @@ int Nodes::detailRows(const NodeInfo &n, char labels[][24], char values[][64], i
     } else {
         row("Last heard", false, "%s", n.lastHeard ? "recently" : "never");
     }
-    if (n.hops == 0)
-        row("Hops", false, "direct%s", "");
-    else if (n.hops > 0)
-        row("Hops", false, "%d", n.hops);
-    else
-        row("Hops", false, "unknown%s", "");
+    row("Hops", false, n.hops == 0 ? "direct" : n.hops > 0 ? "%d" : "unknown", n.hops);
     if (n.hasSnr)
         row("SNR", false, "%.1f dB", n.snr);
     if (n.hasMetrics) {
-        if (n.battery > 100)
-            row("Battery", false, "powered%s", "");
-        else if (n.battery >= 0)
-            row("Battery", false, "%d%%  %.2f V", n.battery, n.voltage);
+        if (n.battery >= 0)
+            row("Battery", false, n.battery > 100 ? "powered" : "%d%%  %.2f V", n.battery, n.voltage);
         row("Channel use", false, "%.1f%%", n.chUtil);
         row("Airtime (1 h)", false, "%.1f%%", n.airUtil);
         if (n.uptime) {
@@ -309,7 +302,7 @@ bool Nodes::input(Key k, char c, uint32_t now)
         deleteWord(_filter);
         refresh(now);
     } else if (k == Key::Back && _filter[0]) {
-        _filter[strlen(_filter) - 1] = 0;
+        dropChar(_filter);
         refresh(now);
     } else if (k == Key::Back || k == Key::Cancel) {
         return false;

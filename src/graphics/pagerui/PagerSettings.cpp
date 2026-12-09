@@ -690,18 +690,6 @@ void describePsk(const meshtastic_ChannelSettings_psk_t &psk, int chan, char *bu
         snprintf(buf, n, "AES-%d private", psk.size * 8);
 }
 
-// Drops the last UTF-8 character.
-void dropChar(char *s)
-{
-    size_t n = strlen(s);
-    while (n > 0) {
-        const unsigned char c = (unsigned char)s[--n];
-        s[n] = 0;
-        if ((c & 0xC0) != 0x80)
-            break;
-    }
-}
-
 bool parseIp(const char *s, uint32_t &out)
 {
     unsigned a, b, c, d;

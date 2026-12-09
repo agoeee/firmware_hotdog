@@ -114,6 +114,16 @@ inline void deleteWord(char *s)
         s[--n] = 0;
 }
 
+// Drops the last UTF-8 character of s (what Backspace does)
+inline void dropChar(char *s)
+{
+    size_t n = strlen(s);
+    while (n && ((unsigned char)s[n - 1] & 0xC0) == 0x80)
+        s[--n] = 0;
+    if (n)
+        s[n - 1] = 0;
+}
+
 // A short message in an amber pill that times out after three seconds.
 // Scrolls a list so the selected row shows; with count, also so no blank rows show at the end.
 template <typename T> inline void keepVisible(T &top, int index, int rows, int count = -1)
