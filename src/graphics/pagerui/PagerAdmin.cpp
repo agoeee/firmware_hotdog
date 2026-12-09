@@ -19,6 +19,7 @@
 #include "SPILock.h"
 #include "SafeFile.h"
 #include "airtime.h"
+#include "mesh/RadioLibInterface.h"
 #include "gps/RTC.h"
 #include "main.h"
 #include "mesh-pb-constants.h"
@@ -253,6 +254,19 @@ class FirmwareSettings : public pagerui::SettingsBackend
             break;
         case pagerui::INFO_DIAG_STACK:
             snprintf(buf, n, "%u bytes at the lowest", (unsigned)pagerStats.stackLeft);
+            break;
+        case pagerui::INFO_DIAG_RADIO: // packets the radio decoded, failed checks, sent
+            if (RadioLibInterface::instance)
+                snprintf(buf, n, "rx %lu  bad %lu  tx %lu", (unsigned long)RadioLibInterface::instance->rxGood,
+                         (unsigned long)RadioLibInterface::instance->rxBad,
+                         (unsigned long)RadioLibInterface::instance->txGood);
+            else
+                snprintf(buf, n, "radio not running");
+            break;
+        case pagerui::INFO_DIAG_AIR: // how busy the channel is, and our own share of the hour
+            if (airTime)
+                snprintf(buf, n, "channel %.0f%%  ours %.1f%%", airTime->channelUtilizationPercent(),
+                         airTime->utilizationTXPercent());
             break;
         case pagerui::INFO_DIAG_CLOCKS: // CPU now (80 MHz only with the screen dark), panel write clock
             snprintf(buf, n, "CPU %u MHz, panel %u MHz", (unsigned)getCpuFrequencyMhz(), (unsigned)pagerPanelMhz());
