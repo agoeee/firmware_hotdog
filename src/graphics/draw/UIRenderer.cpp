@@ -24,6 +24,7 @@
 #include "graphics/draw/NotificationRenderer.h"
 #include "graphics/images.h"
 #include "main.h"
+#include "mesh/RadioLibInterface.h"
 #include "target_specific.h"
 #ifdef COMPASS_SENSOR_DEBUG
 #include "motion/MotionSensor.h"
@@ -1548,63 +1549,55 @@ void UIRenderer::drawDeviceFocused(OLEDDisplay *display, OLEDDisplayUiState *sta
 
     line += 1;
 
-    // === Fourth & Fifth Rows: Node Identity ===
-    int textWidth = 0;
-    int nameX = 0;
-    int yOffset = (currentResolution == ScreenResolution::High) ? 0 : 5;
+    // === Fourth Row: Node Identity (one row, "..." if it is too wide) ===
     const char *longName = (nodeInfoLiteHasUser(ourNode) && ourNode->long_name[0]) ? ourNode->long_name : "";
     const char *shortName = owner.short_name[0] ? owner.short_name : "";
     char combinedName[96];
-    if (longName[0] && shortName[0]) {
+    if (longName[0] && shortName[0])
         snprintf(combinedName, sizeof(combinedName), "%s (%s)", longName, shortName);
-    } else if (longName[0]) {
-        strncpy(combinedName, longName, sizeof(combinedName) - 1);
-        combinedName[sizeof(combinedName) - 1] = '\0';
-    } else {
-        strncpy(combinedName, shortName, sizeof(combinedName) - 1);
-        combinedName[sizeof(combinedName) - 1] = '\0';
-    }
-    if (SCREEN_WIDTH - UIRenderer::measureStringWithEmotes(display, combinedName) > 10) {
-        textWidth = UIRenderer::measureStringWithEmotes(display, combinedName);
-        nameX = (SCREEN_WIDTH - textWidth) / 2;
-        UIRenderer::drawStringWithEmotes(display, nameX, getTextPositions(display)[line++] + yOffset + y, combinedName,
-                                         FONT_HEIGHT_SMALL, 1, false);
-    } else {
-        // === LongName Centered ===
-        textWidth = UIRenderer::measureStringWithEmotes(display, longName);
-        nameX = (SCREEN_WIDTH - textWidth) / 2;
-        UIRenderer::drawStringWithEmotes(display, nameX, getTextPositions(display)[line++] + y, longName, FONT_HEIGHT_SMALL, 1,
-                                         false);
+    else
+        snprintf(combinedName, sizeof(combinedName), "%s", longName[0] ? longName : shortName);
+    const int nameMax = SCREEN_WIDTH - 2 * BASEUI_BODY_LR_MARGIN - 4;
+    if (UIRenderer::measureStringWithEmotes(display, combinedName) > nameMax && longName[0])
+        snprintf(combinedName, sizeof(combinedName), "%s", longName); // drop the short name before truncating
+    char nameLine[96];
+    UIRenderer::truncateStringWithEmotes(display, combinedName, nameLine, sizeof(nameLine), nameMax);
+    int textWidth = UIRenderer::measureStringWithEmotes(display, nameLine);
+    UIRenderer::drawStringWithEmotes(display, (SCREEN_WIDTH - textWidth) / 2, getTextPositions(display)[line++] + y, nameLine,
+                                     FONT_HEIGHT_SMALL, 1, false);
 
-        // === ShortName Centered ===
-        textWidth = UIRenderer::measureStringWithEmotes(display, shortName);
-        nameX = (SCREEN_WIDTH - textWidth) / 2;
-        UIRenderer::drawStringWithEmotes(display, nameX, getTextPositions(display)[line++] + y, shortName, FONT_HEIGHT_SMALL, 1,
-                                         false);
-    }
+    // === Fifth Row: noise floor, plus WiFi status/IP when WiFi is enabled ===
+    // Row 5 is the lowest row the stock layout uses; it clears the footer icon at the bottom left.
+    char nfStr[16] = "NF --";
+    if (RadioLibInterface::instance && RadioLibInterface::instance->hasNoiseFloorSamples())
+        snprintf(nfStr, sizeof(nfStr), "NF %d", (int)RadioLibInterface::instance->getAverageNoiseFloor());
+    char statusLine[48];
+    snprintf(statusLine, sizeof(statusLine), "%s dBm", nfStr);
 #if HAS_WIFI && !defined(ARCH_PORTDUINO)
-    // === WiFi status: shown only when WiFi is enabled, so BT-only nodes keep the stock layout ===
-    if (config.network.wifi_enabled && line <= 6) {
-        char wifiLine[32];
+    if (config.network.wifi_enabled) {
+        char wifiStr[24];
         const wl_status_t ws = WiFi.status();
-        if (ws == WL_CONNECTED) {
-            snprintf(wifiLine, sizeof(wifiLine), "WiFi %s", WiFi.localIP().toString().c_str());
-        } else if (ws == WL_NO_SSID_AVAIL) {
-            snprintf(wifiLine, sizeof(wifiLine), "WiFi: SSID not found");
-        } else if (ws == WL_CONNECT_FAILED) {
-            snprintf(wifiLine, sizeof(wifiLine), "WiFi: failed");
-        } else {
-            snprintf(wifiLine, sizeof(wifiLine), "WiFi: connecting...");
-        }
-        textWidth = display->getStringWidth(wifiLine);
-        nameX = (SCREEN_WIDTH - textWidth) / 2;
-        display->drawString(nameX, getTextPositions(display)[line++] + yOffset + y, wifiLine);
+        if (ws == WL_CONNECTED)
+            snprintf(wifiStr, sizeof(wifiStr), "%s", WiFi.localIP().toString().c_str());
+        else if (ws == WL_NO_SSID_AVAIL)
+            snprintf(wifiStr, sizeof(wifiStr), "WiFi no SSID");
+        else if (ws == WL_CONNECT_FAILED)
+            snprintf(wifiStr, sizeof(wifiStr), "WiFi failed");
+        else
+            snprintf(wifiStr, sizeof(wifiStr), "WiFi...");
+        snprintf(statusLine, sizeof(statusLine), "%s  %s", nfStr, wifiStr); // a full IP leaves no room for "dBm"
     }
 #endif
+    // Centre in the space right of the footer icon so the two never overlap
+    const int left = connection_icon_width + 3;
+    char fitted[48];
+    UIRenderer::truncateStringWithEmotes(display, statusLine, fitted, sizeof(fitted), SCREEN_WIDTH - left - 1);
+    textWidth = display->getStringWidth(fitted);
+    display->drawString(left + (SCREEN_WIDTH - left - textWidth) / 2, getTextPositions(display)[line++] + y, fitted);
 #ifdef SHOW_STEP_COUNTER
     std::string stepsLine = "Steps: " + std::to_string(screen->steps);
     textWidth = UIRenderer::measureStringWithEmotes(display, stepsLine.c_str());
-    nameX = (SCREEN_WIDTH - textWidth) / 2;
+    const int nameX = (SCREEN_WIDTH - textWidth) / 2;
     UIRenderer::drawStringWithEmotes(display, nameX, getTextPositions(display)[line++] + y, stepsLine.c_str(), FONT_HEIGHT_SMALL,
                                      1, false);
 #endif
