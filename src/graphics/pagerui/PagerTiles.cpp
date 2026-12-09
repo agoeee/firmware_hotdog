@@ -13,24 +13,31 @@ bool pagerReadTile(int z, int x, int y, uint8_t *buf, size_t cap, size_t *len, b
     static const char *const exts[] = {"png", "jpg"};
     if (!pagerSdCardReady()) // mounts a card put in after start
         return false;
-    concurrency::LockGuard guard(spiLock); // the card shares its bus with the radio and the display
-    if (SD.cardType() == CARD_NONE)
-        return false;
+    // The card shares its bus with the radio and the display: hold it for 4 KB at a time, not a whole tile
     for (int e = 0; e < 2; e++) {
         char path[48];
         snprintf(path, sizeof(path), "/tiles/%d/%d/%d.%s", z, x, y, exts[e]);
-        File f = SD.open(path, FILE_READ);
+        File f;
+        size_t size = 0, got = 0;
+        {
+            concurrency::LockGuard guard(spiLock);
+            if ((f = SD.open(path, FILE_READ)))
+                size = f.size();
+        }
         if (!f)
             continue;
-        const size_t size = f.size();
-        bool ok = false;
-        if (size && size <= cap) {
-            *len = f.read(buf, size);
-            *png = e == 0;
-            ok = *len == size;
+        while (size <= cap && got < size) {
+            concurrency::LockGuard guard(spiLock);
+            const size_t r = f.read(buf + got, size - got < 4096 ? size - got : 4096);
+            if (!r)
+                break;
+            got += r;
         }
+        concurrency::LockGuard guard(spiLock);
         f.close();
-        return ok;
+        *len = got;
+        *png = e == 0;
+        return size && got == size;
     }
     return false;
 }

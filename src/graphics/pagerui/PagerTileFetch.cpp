@@ -125,25 +125,40 @@ esp_err_t collect(esp_http_client_event_t *e)
     return ESP_OK;
 }
 
+// Folders are made once per column, and the file goes out 4 KB at a time: the radio shares this bus
 bool saveTile(int z, long x, long y, const Body &b)
 {
     const bool png = b.len > 4 && b.buf[0] == 0x89 && b.buf[1] == 'P';
     const bool jpg = b.len > 3 && b.buf[0] == 0xFF && b.buf[1] == 0xD8;
     if (!png && !jpg)
         return false; // an error page, not a picture
+    static long madeZ = -1, madeX = -1;
     char path[48];
+    File f;
+    {
+        concurrency::LockGuard g(spiLock);
+        if (z != madeZ || x != madeX) {
+            SD.mkdir("/tiles");
+            snprintf(path, sizeof(path), "/tiles/%d", z);
+            SD.mkdir(path);
+            snprintf(path, sizeof(path), "/tiles/%d/%ld", z, x);
+            madeZ = SD.mkdir(path) || SD.exists(path) ? z : -1, madeX = x;
+        }
+        snprintf(path, sizeof(path), "/tiles/%d/%ld/%ld.%s", z, x, y, png ? "png" : "jpg");
+        f = SD.open(path, FILE_WRITE);
+    }
+    size_t done = 0;
+    while (f && done < b.len) {
+        concurrency::LockGuard g(spiLock);
+        const size_t w = f.write(b.buf + done, b.len - done < 4096 ? b.len - done : 4096);
+        if (!w)
+            break;
+        done += w;
+    }
+    const bool ok = f && done == b.len;
     concurrency::LockGuard g(spiLock);
-    SD.mkdir("/tiles");
-    snprintf(path, sizeof(path), "/tiles/%d", z);
-    SD.mkdir(path);
-    snprintf(path, sizeof(path), "/tiles/%d/%ld", z, x);
-    SD.mkdir(path);
-    snprintf(path, sizeof(path), "/tiles/%d/%ld/%ld.%s", z, x, y, png ? "png" : "jpg");
-    File f = SD.open(path, FILE_WRITE);
-    if (!f)
-        return false;
-    const bool ok = f.write(b.buf, b.len) == b.len;
-    f.close();
+    if (f)
+        f.close();
     if (!ok)
         SD.remove(path);
     return ok;

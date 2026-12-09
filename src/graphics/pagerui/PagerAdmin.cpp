@@ -268,11 +268,6 @@ class FirmwareSettings : public pagerui::SettingsBackend
             else
                 snprintf(buf, n, "radio not running");
             break;
-        case pagerui::INFO_DIAG_AIR: // how busy the channel is, and our own share of the hour
-            if (airTime)
-                snprintf(buf, n, "channel %.0f%%  ours %.1f%%", airTime->channelUtilizationPercent(),
-                         airTime->utilizationTXPercent());
-            break;
         case pagerui::INFO_DIAG_CLOCKS: // CPU now (80 MHz only with the screen dark), panel write clock
             snprintf(buf, n, "CPU %u MHz, panel %u MHz", (unsigned)getCpuFrequencyMhz(), (unsigned)pagerPanelMhz());
             break;
@@ -450,16 +445,8 @@ class FirmwareSettings : public pagerui::SettingsBackend
     }
 };
 
-} // namespace
-
-namespace
-{
 const char *const UI_FILE = "/prefs/meshdog_ui.bin";
 constexpr uint8_t UI_MAGIC = 0x4D; // 'M'
-} // namespace
-
-namespace
-{
 uint8_t savedBrightness = BRIGHTNESS_DEFAULT;
 
 // [magic, theme, brightness, large text]; older files are shorter and the rest keep their defaults

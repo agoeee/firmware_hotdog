@@ -325,8 +325,8 @@ EarlyInput earlyInput;
 // until the UI's first frame replaces the boot screen. It draws only the bar, straight to the panel, and
 // only when the bus is free at that moment (it never waits for the lock, so it never holds anyone up).
 constexpr int BOOT_STEPS = 4; // the start-up's status lines
-volatile int bootStep = 0;
-volatile float bootBase = 0, bootTarget = 0, bootShown = 0;
+int bootStep = 0;
+volatile float bootTarget = 0, bootShown = 0;
 volatile bool bootOver = false;
 TaskHandle_t bootTask = nullptr;
 
@@ -542,52 +542,51 @@ class PagerUiThread : public concurrency::OSThread
         }
     }
 
-    // Sends only what changed, in horizontal bands: the radio and SD card share this bus.
+    // Sends only what changed, in horizontal bands. The radio and SD card share this bus, so it is held
+    // for one band at a time (at most 15 KB, 1.5 to 3 ms): a packet waiting to be read waits no longer.
+    template <class F> void onBus(F f)
+    {
+        concurrency::LockGuard guard(spiLock);
+        const uint32_t t0 = micros();
+        f();
+        _win.busUs += micros() - t0;
+    }
+
     void present()
     {
         const uint16_t *frame = (const uint16_t *)_canvas.getBuffer();
         if (!frame)
             return;
-        const bool whole = _shown && _fullFrame;
-        if (whole) // copy before taking the bus, so the radio waits only for the transfer itself
-            memcpy(_shown, frame, pagerui::WIDTH * pagerui::HEIGHT * sizeof(uint16_t));
-        concurrency::LockGuard guard(spiLock);
-        const uint32_t t0 = micros();
-        struct BusTimer { // counts how long this push holds the shared bus
-            Window &w;
-            uint32_t t0;
-            ~BusTimer() { w.busUs += micros() - t0; }
-        } busTimer{_win, t0};
         if (_panelAsleep) {
-            _panel.wakeup();
-            delay(5); // the controller needs 5 ms after sleep out before it takes pixels
+            onBus([&] {
+                _panel.wakeup();
+                delay(5); // the controller needs 5 ms after sleep out before it takes pixels
+            });
             _panelAsleep = false;
         }
-        if (whole) {
-            // After a wake the panel's picture is not to be trusted: send it all
-            _canvas.pushSprite(0, 0);
+        if (!_shown || _fullFrame) { // after a wake the panel's picture is not to be trusted: send it all
+            if (_shown)
+                memcpy(_shown, frame, pagerui::WIDTH * pagerui::HEIGHT * sizeof(uint16_t));
+            onBus([&] { _canvas.pushSprite(0, 0); });
             _fullFrame = false;
             _win.bytes += pagerui::WIDTH * pagerui::HEIGHT * 2;
-        } else if (_shown) {
+        } else {
             constexpr int BAND = 16;
             pagerui::Area area;
-            _panel.startWrite();
             for (int y = 0; y < pagerui::HEIGHT; y += BAND) {
                 const int rows = pagerui::HEIGHT - y < BAND ? pagerui::HEIGHT - y : BAND;
                 if (pagerui::changedArea(frame, _shown, pagerui::WIDTH, y, rows, area)) {
-                    _panel.setClipRect(area.x, area.y, area.w, area.h);
-                    _canvas.pushSprite(0, 0);
+                    onBus([&] {
+                        _panel.setClipRect(area.x, area.y, area.w, area.h);
+                        _canvas.pushSprite(0, 0);
+                        _panel.clearClipRect();
+                    });
                     _win.bytes += area.w * area.h * 2;
                 }
             }
-            _panel.clearClipRect();
-            _panel.endWrite();
-        } else {
-            _canvas.pushSprite(0, 0);
-            _win.bytes += pagerui::WIDTH * pagerui::HEIGHT * 2;
         }
         if (!_lit) {
-            _panel.setBrightness(_brightness);
+            onBus([&] { _panel.setBrightness(_brightness); });
             _lit = true;
         }
     }
@@ -871,10 +870,9 @@ void showPagerBootStatus(const char *status)
     }
     // Each step fills the bar a little further; between steps the bar creeps on towards the next one,
     // so a slow step never looks frozen
-    bootStep++;
-    bootBase = bootStep / (float)(BOOT_STEPS + 1);
-    if (bootShown < bootBase)
-        bootShown = bootBase;
+    const float base = ++bootStep / (float)(BOOT_STEPS + 1);
+    if (bootShown < base)
+        bootShown = base;
     bootTarget = (bootStep + 1) / (float)(BOOT_STEPS + 1) * 0.97f;
     pagerui::drawSplash(*sharedCanvas, status, "v" xstr(APP_VERSION_SHORT), bootShown);
     {

@@ -206,8 +206,7 @@ bool pagerSdExportChats(char *note, size_t n)
 
 bool pagerSdCardReady()
 {
-    char note[16];
-    return cardPresent(note, sizeof(note));
+    return mount();
 }
 
 int pagerSdCoverageRow(uint32_t from, uint8_t relay, int hops, float snr, int rssi)
@@ -242,17 +241,24 @@ int pagerSdCoverageRow(uint32_t from, uint8_t relay, int hops, float snr, int rs
     const int len = snprintf(row, sizeof(row), "%s,%.6f,%.6f,%ld,!%08x,%s,%s,%d,%.2f,%d,%ld\n", when,
                              gpsStatus->getLatitude() * 1e-7, gpsStatus->getLongitude() * 1e-7, (long)gpsStatus->getAltitude(),
                              (unsigned)from, name, via, hops, snr, rssi, fixAge);
+    // One append per packet, the bus held for it: the folder and header are seen to once per recording
+    static bool started = false;
     concurrency::LockGuard g(spiLock);
-    SD.mkdir(DIR);
-    const bool fresh = !SD.exists(COVERAGE);
+    if (!started) {
+        SD.mkdir(DIR);
+        if (!SD.exists(COVERAGE)) {
+            File h = SD.open(COVERAGE, FILE_WRITE);
+            if (h) {
+                h.print("time,lat,lon,alt_m,node,name,via,hops,snr_db,rssi_dbm,fix_age_s\n");
+                h.close();
+            }
+        }
+    }
     File f = SD.open(COVERAGE, FILE_APPEND);
-    if (!f)
-        return -1;
-    if (fresh)
-        f.print("time,lat,lon,alt_m,node,name,via,hops,snr_db,rssi_dbm,fix_age_s\n");
-    const bool ok = f.write((const uint8_t *)row, len < (int)sizeof(row) ? len : (int)sizeof(row) - 1) > 0;
-    f.close();
-    return ok ? 1 : -1;
+    started = f && f.write((const uint8_t *)row, len < (int)sizeof(row) ? len : (int)sizeof(row) - 1) > 0;
+    if (f)
+        f.close();
+    return started ? 1 : -1;
 }
 
 #else

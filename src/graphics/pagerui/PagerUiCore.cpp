@@ -117,47 +117,36 @@ void App::open(Screen s)
 
 void App::input(Key k, char c)
 {
-    if (_screen == Screen::Settings && settings && k != Key::Button) {
-        if (!settings->input(k, c, _now))
+    // A screen with its own handling gets every key but the BOOT button; false from it means "go home"
+    auto route = [&](auto *screen) {
+        if (!screen->input(k, c, _now))
             goHome();
-        return;
-    }
-    if (_screen == Screen::Nodes && nodes && k != Key::Button) {
-        if (!nodes->input(k, c, _now))
-            goHome();
-        if (const uint32_t peer = nodes->takeChatRequest()) {
-            if (chats) {
+    };
+    if (k != Key::Button) {
+        if (_screen == Screen::Settings && settings)
+            return route(settings);
+        if (_screen == Screen::Messages && chats)
+            return route(chats);
+        if (_screen == Screen::Hunt && hunt)
+            return route(hunt);
+        if (_screen == Screen::Gps && gps)
+            return route(gps);
+        if (_screen == Screen::Nodes && nodes) {
+            route(nodes);
+            if (const uint32_t peer = nodes->takeChatRequest(); peer && chats) {
                 open(Screen::Messages);
                 chats->openConversation(Conversation{true, peer, 0});
             }
+            return;
         }
-        return;
-    }
-    if (_screen == Screen::Map && map && k != Key::Button) {
-        if (!map->input(k, c, _now))
-            goHome();
-        if (const uint32_t num = map->takeNodeRequest()) {
-            if (nodes) {
+        if (_screen == Screen::Map && map) {
+            route(map);
+            if (const uint32_t num = map->takeNodeRequest(); num && nodes) {
                 open(Screen::Nodes);
                 nodes->openNode(num);
             }
+            return;
         }
-        return;
-    }
-    if (_screen == Screen::Messages && chats && k != Key::Button) {
-        if (!chats->input(k, c, _now))
-            goHome();
-        return;
-    }
-    if (_screen == Screen::Hunt && hunt && k != Key::Button) {
-        if (!hunt->input(k, c, _now))
-            goHome();
-        return;
-    }
-    if (_screen == Screen::Gps && gps && k != Key::Button) {
-        if (!gps->input(k, c, _now))
-            goHome();
-        return;
     }
     if (k == Key::DeleteWord)
         return; // only means something while typing
@@ -203,20 +192,16 @@ void App::input(Key k, char c)
             open(TARGETS[_index]);
         } else if (k == Key::Back) {
             lock();
-        } else if (k == Key::Char) {
-            if (c == 'm')
-                open(Screen::Messages);
-            else if (c == 'n')
-                open(Screen::Nodes);
-            else if (c == 'g')
-                open(Screen::Map);
-            else if (c == 'h')
-                open(Screen::Hunt);
-            else if (c == 'p')
-                open(Screen::Gps);
-            else if (c == 's')
-                open(Screen::Settings);
-            else if (c == 'l')
+        } else if (k == Key::Char) { // a letter per card, and l to lock
+            static const struct {
+                char key;
+                Screen screen;
+            } KEYS[] = {{'m', Screen::Messages}, {'n', Screen::Nodes}, {'g', Screen::Map},
+                        {'h', Screen::Hunt},     {'p', Screen::Gps},   {'s', Screen::Settings}};
+            for (const auto &shortcut : KEYS)
+                if (c == shortcut.key)
+                    open(shortcut.screen);
+            if (c == 'l')
                 lock();
         }
         return;

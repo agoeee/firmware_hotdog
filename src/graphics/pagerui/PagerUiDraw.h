@@ -2,6 +2,7 @@
 #pragma once
 #include <LovyanGFX.hpp>
 #include <stddef.h>
+#include <ctype.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -44,6 +45,19 @@ inline void text(lgfx::LGFXBase &g, const char *s, int x, int y, uint32_t color,
 // Large text: lists, messages and settings in a bigger font with taller rows, for easier reading.
 // Headers, hints, the status bar and the lock screen keep their size.
 extern bool largeText;
+// Whether needle appears in hay, ignoring case: the search boxes
+inline bool containsNoCase(const char *hay, const char *needle)
+{
+    for (; *needle && *hay; hay++) {
+        size_t i = 0;
+        while (needle[i] && tolower((unsigned char)hay[i]) == tolower((unsigned char)needle[i]))
+            i++;
+        if (!needle[i])
+            return true;
+    }
+    return !*needle;
+}
+
 inline const lgfx::IFont *body()
 {
     return largeText ? (const lgfx::IFont *)&fonts::FreeSans12pt7b : (const lgfx::IFont *)&fonts::Font2;

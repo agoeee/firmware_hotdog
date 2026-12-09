@@ -29,20 +29,6 @@ template <size_t N> const char *lookup(const Choice (&t)[N], int v)
     return lookup(t, N, v);
 }
 
-bool contains(const char *hay, const char *needle)
-{
-    if (!needle[0])
-        return true;
-    for (; *hay; hay++) {
-        size_t i = 0;
-        while (needle[i] && hay[i] && tolower((unsigned char)hay[i]) == tolower((unsigned char)needle[i]))
-            i++;
-        if (!needle[i])
-            return true;
-    }
-    return false;
-}
-
 const char *compass(float bearing)
 {
     static const char *const pts[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
@@ -125,7 +111,7 @@ void Nodes::refresh(uint32_t now)
         _total++;
         if (t && info.lastHeard && t - info.lastHeard < ONLINE_SECS)
             _online++;
-        if (!contains(info.longName, _filter) && !contains(info.shortName, _filter))
+        if (!containsNoCase(info.longName, _filter) && !containsNoCase(info.shortName, _filter))
             continue;
         _nums[_count] = info.num;
         heard[_count] = info.lastHeard;

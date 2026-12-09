@@ -150,10 +150,7 @@ class FirmwareNodes : public pagerui::NodesBackend
             const bool on = node->bitfield & NODEINFO_BITFIELD_IS_FAVORITE_MASK;
             m.which_payload_variant =
                 on ? meshtastic_AdminMessage_remove_favorite_node_tag : meshtastic_AdminMessage_set_favorite_node_tag;
-            if (on)
-                m.remove_favorite_node = num;
-            else
-                m.set_favorite_node = num;
+            m.set_favorite_node = num; // set and remove share the one field of the union
             snprintf(note, n, on ? "removed from favourites" : "added to favourites");
             break;
         }
@@ -168,10 +165,7 @@ class FirmwareNodes : public pagerui::NodesBackend
             const bool on = node->bitfield & NODEINFO_BITFIELD_IS_IGNORED_MASK;
             m.which_payload_variant =
                 on ? meshtastic_AdminMessage_remove_ignored_node_tag : meshtastic_AdminMessage_set_ignored_node_tag;
-            if (on)
-                m.remove_ignored_node = num;
-            else
-                m.set_ignored_node = num;
+            m.set_ignored_node = num; // set and remove share the one field of the union
             snprintf(note, n, on ? "no longer ignored" : "ignored");
             break;
         }

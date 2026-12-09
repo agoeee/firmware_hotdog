@@ -157,90 +157,32 @@ constexpr Choice C_PSK_CHOICES[] = {{PSK_KEEP, "Keep current key"},
                                     {PSK_NEW_256, "New random AES-256"}};
 constexpr Choice C_EXIT_CHOICES[] = {{0, "Save and apply"}, {1, "Discard changes"}, {2, "Keep editing"}};
 
-bool loraPreset(const Staged &s, int)
-{
-    return s.config.lora.use_preset;
-}
-bool loraManual(const Staged &s, int)
-{
-    return !s.config.lora.use_preset;
-}
-bool btFixed(const Staged &s, int)
-{
-    return s.config.bluetooth.mode == meshtastic_Config_BluetoothConfig_PairingMode_FIXED_PIN;
-}
-bool wifiOn(const Staged &s, int)
-{
-    return s.config.network.wifi_enabled;
-}
-bool staticIp(const Staged &s, int c)
-{
-    return wifiOn(s, c) && s.config.network.address_mode == meshtastic_Config_NetworkConfig_AddressMode_STATIC;
-}
-bool gpsOn(const Staged &s, int)
-{
-    return s.config.position.gps_mode == meshtastic_Config_PositionConfig_GpsMode_ENABLED;
-}
-bool smartOn(const Staged &s, int)
-{
-    return s.config.position.position_broadcast_smart_enabled;
-}
-bool fixedOn(const Staged &s, int)
-{
-    return s.config.position.fixed_position;
-}
-bool chanSecondary(const Staged &, int c)
-{
-    return c > 0;
-}
-bool chanOn(const Staged &s, int c)
-{
-    return c == 0 || s.channel[c].role != meshtastic_Channel_Role_DISABLED;
-}
-bool mqttOn(const Staged &s, int)
-{
-    return s.module.mqtt.enabled;
-}
-bool mapOn(const Staged &s, int c)
-{
-    return mqttOn(s, c) && s.module.mqtt.map_reporting_enabled;
-}
-bool serialOn(const Staged &s, int)
-{
-    return s.module.serial.enabled;
-}
-bool extOn(const Staged &s, int)
-{
-    return s.module.external_notification.enabled;
-}
-bool sfOn(const Staged &s, int)
-{
-    return s.module.store_forward.enabled;
-}
-bool rangeOn(const Staged &s, int)
-{
-    return s.module.range_test.enabled;
-}
-bool neighborOn(const Staged &s, int)
-{
-    return s.module.neighbor_info.enabled;
-}
-bool detectOn(const Staged &s, int)
-{
-    return s.module.detection_sensor.enabled;
-}
-bool paxOn(const Staged &s, int)
-{
-    return s.module.paxcounter.enabled;
-}
-bool ambientOn(const Staged &s, int)
-{
-    return s.module.ambient_lighting.led_state;
-}
-bool beaconBroadcast(const Staged &s, int)
-{
-    return s.module.mesh_beacon.flags & meshtastic_ModuleConfig_MeshBeaconConfig_Flags_FLAG_BROADCAST_ENABLED;
-}
+// When a row shows: each takes the staged settings and the channel the page is for
+#define WHEN(name, expr) \
+    bool name([[maybe_unused]] const Staged &s, [[maybe_unused]] int c) { return (expr); }
+WHEN(loraPreset, s.config.lora.use_preset)
+WHEN(loraManual, !s.config.lora.use_preset)
+WHEN(btFixed, s.config.bluetooth.mode == meshtastic_Config_BluetoothConfig_PairingMode_FIXED_PIN)
+WHEN(wifiOn, s.config.network.wifi_enabled)
+WHEN(staticIp, s.config.network.wifi_enabled && s.config.network.address_mode == meshtastic_Config_NetworkConfig_AddressMode_STATIC)
+WHEN(gpsOn, s.config.position.gps_mode == meshtastic_Config_PositionConfig_GpsMode_ENABLED)
+WHEN(smartOn, s.config.position.position_broadcast_smart_enabled)
+WHEN(fixedOn, s.config.position.fixed_position)
+WHEN(chanSecondary, c > 0)
+WHEN(chanOn, c == 0 || s.channel[c].role != meshtastic_Channel_Role_DISABLED)
+WHEN(mqttOn, s.module.mqtt.enabled)
+WHEN(mapOn, s.module.mqtt.enabled && s.module.mqtt.map_reporting_enabled)
+WHEN(serialOn, s.module.serial.enabled)
+WHEN(extOn, s.module.external_notification.enabled)
+WHEN(sfOn, s.module.store_forward.enabled)
+WHEN(rangeOn, s.module.range_test.enabled)
+WHEN(neighborOn, s.module.neighbor_info.enabled)
+WHEN(detectOn, s.module.detection_sensor.enabled)
+WHEN(paxOn, s.module.paxcounter.enabled)
+WHEN(ambientOn, s.module.ambient_lighting.led_state)
+WHEN(beaconBroadcast, s.module.mesh_beacon.flags & meshtastic_ModuleConfig_MeshBeaconConfig_Flags_FLAG_BROADCAST_ENABLED)
+WHEN(wifiUp, wifiOnline)
+#undef WHEN
 
 const Field F_ROOT[] = {
     F_ACT("Save changes", ACT_SAVE), F_ENUM("Theme", uiTheme, C_THEME).note("the look and the mascot"),
@@ -568,11 +510,6 @@ const Field F_BEACON[] = {
     F_INT("Interval", module.mesh_beacon.broadcast_interval_secs, 3600, U32).when(beaconBroadcast).note("s, at least 1 h"),
 };
 
-bool wifiUp(const Staged &, int)
-{
-    return wifiOnline;
-}
-
 const Field F_MAINT[] = {
     F_LINK("Update over WiFi", P_UPDATE).when(wifiUp),
     F_ACT("Back up settings", ACT_BACKUP).ask().note("to internal flash"),
@@ -606,7 +543,6 @@ const Field F_DIAG[] = {
     F_INFO("Sent to panel", INFO_DIAG_DATA), F_INFO("Free RAM", INFO_DIAG_RAM),      F_INFO("Free PSRAM", INFO_DIAG_PSRAM),
     F_INFO("Stack left", INFO_DIAG_STACK),   F_INFO("Flash saves", INFO_DIAG_SAVES),
     F_INFO("Radio", INFO_DIAG_RADIO),
-    F_INFO("Airtime", INFO_DIAG_AIR),
     F_INFO("Clocks", INFO_DIAG_CLOCKS),
     F_INFO("Battery now", INFO_DIAG_BATTERY), F_INFO("Battery capacity", INFO_DIAG_BATTERY_HEALTH),
 };
@@ -906,14 +842,12 @@ void Settings::value(const Field &f, int chan, char *buf, size_t n) const
     buf[0] = 0;
     switch (f.kind) {
     case FK::Bool:
-        snprintf(buf, n, "%s", getInt(*_staged, f, chan) ? "on" : "off");
-        break;
     case FK::NotBool:
-        snprintf(buf, n, "%s", getInt(*_staged, f, chan) ? "off" : "on");
+    case FK::Bit: {
+        const int64_t v = getInt(*_staged, f, chan);
+        snprintf(buf, n, "%s", (f.kind == FK::Bit ? (v & f.hi) != 0 : (v != 0) != (f.kind == FK::NotBool)) ? "on" : "off");
         break;
-    case FK::Bit:
-        snprintf(buf, n, "%s", (getInt(*_staged, f, chan) & f.hi) ? "on" : "off");
-        break;
+    }
     case FK::Int:
         snprintf(buf, n, "%lld", (long long)getInt(*_staged, f, chan));
         break;
@@ -1072,10 +1006,8 @@ void Settings::pickChoice(uint32_t now)
 {
     const int choice = _pick[_pickIndex].value;
     _mode = Mode::Browse;
-    if (_pickFor == PickFor::Exit) {
-        if (choice == 0) {
-            save(now);
-        } else if (choice == 1) {
+    if (_pickFor == PickFor::Exit) { // "Save and apply" is handled in input(), before this
+        if (choice == 1) {
             memcpy(_staged, _live, sizeof(Staged));
             _restarting = false;
             _notice.say("changes discarded", now);
@@ -1196,12 +1128,8 @@ void Settings::activate(uint32_t now)
     switch (f.kind) {
     case FK::Bool:
     case FK::NotBool:
-        setInt(*_staged, f, chan, !getInt(*_staged, f, chan));
-        markHas(*_staged, f, chan);
-        rebuild();
-        break;
     case FK::Bit:
-        setInt(*_staged, f, chan, getInt(*_staged, f, chan) ^ f.hi);
+        setInt(*_staged, f, chan, f.kind == FK::Bit ? getInt(*_staged, f, chan) ^ f.hi : !getInt(*_staged, f, chan));
         markHas(*_staged, f, chan);
         rebuild();
         break;

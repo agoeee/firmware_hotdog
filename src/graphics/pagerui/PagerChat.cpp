@@ -477,23 +477,6 @@ bool Chats::input(Key k, char c, uint32_t now)
     return true;
 }
 
-namespace
-{
-bool containsNoCase(const char *hay, const char *needle)
-{
-    if (!*needle)
-        return true;
-    for (; *hay; hay++) {
-        const char *h = hay, *n = needle;
-        while (*h && *n && tolower((unsigned char)*h) == tolower((unsigned char)*n))
-            h++, n++;
-        if (!*n)
-            return true;
-    }
-    return false;
-}
-} // namespace
-
 void Chats::filterContacts()
 {
     _shownCount = 0;

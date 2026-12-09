@@ -227,6 +227,17 @@ EarlyReceipt *findEarly(uint32_t id)
     return nullptr;
 }
 
+// A message time and now, both in local time (the offset is local minus UTC now). Returns how many days
+// ago the message was, or -1 if the clock is unset.
+long localTimes(uint32_t t, struct tm &when, struct tm &today)
+{
+    const uint32_t utc = getValidTime(RTCQualityDevice), local = getValidTime(RTCQualityDevice, true);
+    const time_t lt = (time_t)((int64_t)t + (int64_t)local - (int64_t)utc), ln = (time_t)local;
+    gmtime_r(&lt, &when);
+    gmtime_r(&ln, &today);
+    return local ? (long)(ln / 86400) - (long)(lt / 86400) : -1;
+}
+
 class FirmwareChats : public pagerui::ChatBackend
 {
   public:
@@ -235,13 +246,8 @@ class FirmwareChats : public pagerui::ChatBackend
 
     void clock(uint32_t t, char *buf, size_t n) override
     {
-        // The local offset is the difference between local and UTC time now
-        const uint32_t utc = getValidTime(RTCQualityDevice), local = getValidTime(RTCQualityDevice, true);
-        const time_t lt = (time_t)t + (time_t)((int64_t)local - (int64_t)utc);
         struct tm when, today;
-        gmtime_r(&lt, &when);
-        const time_t ln = local;
-        gmtime_r(&ln, &today);
+        localTimes(t, when, today);
         char hm[12];
         if (config.display.use_12h_clock)
             snprintf(hm, sizeof(hm), "%d:%02d", when.tm_hour % 12 ? when.tm_hour % 12 : 12, when.tm_min);
@@ -269,16 +275,11 @@ class FirmwareChats : public pagerui::ChatBackend
 
     void day(uint32_t t, char *buf, size_t n) override
     {
-        const uint32_t utc = getValidTime(RTCQualityDevice), local = getValidTime(RTCQualityDevice, true);
-        const int64_t offset = (int64_t)local - (int64_t)utc;
-        const time_t lt = (time_t)((int64_t)t + offset), ln = (time_t)local;
         struct tm when, today;
-        gmtime_r(&lt, &when);
-        gmtime_r(&ln, &today);
-        const long days = (long)(ln / 86400) - (long)(lt / 86400);
-        if (local && days == 0)
+        const long days = localTimes(t, when, today);
+        if (days == 0)
             snprintf(buf, n, "Today");
-        else if (local && days == 1)
+        else if (days == 1)
             snprintf(buf, n, "Yesterday");
         else
             strftime(buf, n, "%a, %b %d", &when);
@@ -457,18 +458,12 @@ void save()
 {
     if (!saveBuffer || wiped)
         return;
-    bool ok;
+    bool haveHistory;
     {
-        bool haveHistory;
-        {
-            concurrency::LockGuard g(spiLock);
-            haveHistory = FSCom.exists(HISTORY_FILE);
-        }
-        if (haveHistory && journalSize + store->unsavedSize() <= JOURNAL_MAX)
-            ok = saveChanges();
-        else
-            ok = saveAll();
+        concurrency::LockGuard g(spiLock);
+        haveHistory = FSCom.exists(HISTORY_FILE);
     }
+    const bool ok = haveHistory && journalSize + store->unsavedSize() <= JOURNAL_MAX ? saveChanges() : saveAll();
     saves++;
     if (ok) {
         store->markSaved();
@@ -520,7 +515,7 @@ void pagerChatReceived(const meshtastic_MeshPacket &p)
     memcpy(m.text, p.decoded.payload.bytes, len);
     m.text[len] = 0;
     m.len = (uint8_t)strlen(m.text);
-    if (store->find(m.id, false) && m.id) // the same packet again, e.g. by another route
+    if (m.id && store->find(m.id, false)) // the same packet again, e.g. by another route
         return;
     store->add(m);
 }
