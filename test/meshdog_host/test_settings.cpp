@@ -380,7 +380,7 @@ int main()
         uint32_t t = 5000;
         walker.go(0, t);
         printf("walk: %d pages, %d rows, %d actions, %d saves\n", pagesSeen, rowsSeen, walkFake.actions, walkFake.applied);
-        for (int id = ACT_REBOOT; id <= ACT_WIFI_CHECK; id++) {
+        for (int id = ACT_REBOOT; id <= ACT_NFC_JOIN; id++) {
             if (!(walkFake.fired & (1u << id)))
                 printf("action %d never reached the firmware\n", id);
             assert(walkFake.fired & (1u << id));

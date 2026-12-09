@@ -135,6 +135,7 @@ enum ActionId : int {
     ACT_SD_EXPORT,
     ACT_WIFI_UPDATE,
     ACT_WIFI_CHECK,
+    ACT_NFC_JOIN,
 };
 enum InfoId : int {
     INFO_FIRMWARE = 1,
@@ -189,6 +190,7 @@ class Settings
     ~Settings();
 
     void open();                             // called each time the settings screen is entered
+    void refreshIfClean();                   // re-read the device's settings, unless edits are waiting
     bool input(Key k, char c, uint32_t now); // false: leave the settings screen
     void draw(lgfx::LGFXBase &g, uint32_t now);
     int changes() const; // counted once after each edit, not on every frame

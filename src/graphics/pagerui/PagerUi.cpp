@@ -13,6 +13,7 @@
 #include "PagerHunt.h"
 #include "PagerMap.h"
 #include "PagerNodesBackend.h"
+#include "PagerNfc.h"
 #include "PagerOta.h"
 #include "PagerSd.h"
 #include "PagerPower.h"
@@ -386,8 +387,8 @@ class PagerUiThread : public concurrency::OSThread
         // Clamped, so an "always on" setting does not overflow into a short timeout
         // (and 10 minutes when unset, whatever the role: routers default to 1 s for screens nobody watches)
         const uint32_t timeoutMs = Default::getConfiguredOrDefaultMs(config.display.screen_on_secs, 10 * 60);
-        if (_awake && _app.screen() == pagerui::Screen::Hunt)
-            _lastActivity = now; // Signal Hunt is read while walking, hands off the keys
+        if (_awake && (_app.screen() == pagerui::Screen::Hunt || pagerNfcBusy()))
+            _lastActivity = now; // Signal Hunt is read while walking, hands off the keys; a tag is held, not typed
         if (_awake && !_app.model.pairingPin[0] && Throttle::hasElapsed(_lastActivity, timeoutMs))
             sleepScreen();
 
@@ -405,6 +406,24 @@ class PagerUiThread : public concurrency::OSThread
         if (pagerHuntLog().version() != _huntVersion) { // a packet heard, for Signal Hunt
             _huntVersion = pagerHuntLog().version();
             _dirty |= _app.screen() == pagerui::Screen::Hunt;
+        }
+        if (pagerNfcBusy()) { // looking for an NFC tag: run the reader every pass, stop if the screen went dark
+            char note[72];
+            if (!_awake) {
+                pagerNfcStop();
+            } else if (pagerNfcPoll(note, sizeof(note))) {
+                _app.progressDone();
+                _app.say(note, now);
+                _settingsRefreshAt = now; // a channel added shows once the firmware has applied it
+                _dirty = true;
+            }
+        }
+        if (_settingsRefreshAt && Throttle::hasElapsed(_settingsRefreshAt, 2000)) {
+            _settingsRefreshAt = 0;
+            if (_app.settings) {
+                _app.settings->refreshIfClean();
+                _dirty = true;
+            }
         }
         if (!_awake)
             return 1000; // a wake runs the thread at once, so dark it only needs to tick over
@@ -429,6 +448,8 @@ class PagerUiThread : public concurrency::OSThread
             present();
         }
         sample(now);
+        if (pagerNfcBusy())
+            return 15; // the reader's state machine wants frequent turns while it looks
         if (!_app.animating())
             return 100;
         if (_app.screen() == pagerui::Screen::Lock) // lively for a while, then a calmer pace to save power
@@ -691,6 +712,13 @@ class PagerUiThread : public concurrency::OSThread
                 shown = true;
             }
         }
+        if (!shown && pagerNfcBusy()) {
+            int left;
+            pagerNfcStatus(note, sizeof(note), pct, left);
+            snprintf(detail, sizeof(detail), "%d s", left);
+            _app.progress(note, pct, detail);
+            shown = true;
+        }
         if (!shown)
             _app.progressDone();
         m.gpsFix = gpsStatus && gpsStatus->getHasLock();
@@ -809,6 +837,7 @@ class PagerUiThread : public concurrency::OSThread
     uint32_t _lastActivity = 0;
     uint32_t _refreshedAt = 0;
     bool _awake = true;
+    uint32_t _settingsRefreshAt = 0;
     bool _lit = false;
     bool _dirty = true;
     bool _panelAsleep = false;

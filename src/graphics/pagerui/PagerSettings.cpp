@@ -281,7 +281,10 @@ const Field F_LORA[] = {
     F_BOOL("OK to MQTT", config.lora.config_ok_to_mqtt).note("let others upload your packets"),
 };
 
-const Field F_CHANNELS_LIST[] = {F_CH(0), F_CH(1), F_CH(2), F_CH(3), F_CH(4), F_CH(5), F_CH(6), F_CH(7)};
+const Field F_CHANNELS_LIST[] = {
+    F_CH(0), F_CH(1), F_CH(2), F_CH(3), F_CH(4), F_CH(5), F_CH(6), F_CH(7),
+    F_ACT("Add channel from NFC tag", ACT_NFC_JOIN).note("hold a tag with a channel link to the pager"),
+};
 
 const Field F_CHANNEL_FIELDS[] = {
     F_ENUM("Role", channel[0].role, C_SECONDARY_ROLE).channel().when(chanSecondary),
@@ -838,6 +841,15 @@ void Settings::open()
     rebuild();
 }
 
+void Settings::refreshIfClean()
+{
+    if (changes() || _restarting || _mode != Mode::Browse)
+        return;
+    _backend.load(*_live);
+    memcpy(_staged, _live, sizeof(Staged));
+    rebuild();
+}
+
 bool Settings::rowVisible(const Field &f, int chan) const
 {
     if (f.kind == FK::Action && f.hi == ACT_SAVE)
@@ -1239,7 +1251,7 @@ void Settings::activate(uint32_t now)
         }
         break;
     case FK::Info: { // the whole value, for one too long for its row
-        char buf[96];
+        char buf[80];
         _backend.info((int)f.hi, buf, sizeof(buf));
         if (buf[0])
             _notice.say(buf, now);

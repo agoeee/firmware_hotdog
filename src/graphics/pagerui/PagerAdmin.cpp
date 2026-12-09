@@ -10,6 +10,7 @@
 #include "PagerAdmin.h"
 #include "PagerChatBackend.h"
 #include "PagerTheme.h"
+#include "PagerNfc.h"
 #include "PagerOta.h"
 #include "PagerSd.h"
 #include "PagerUi.h"
@@ -105,6 +106,10 @@ class FirmwareSettings : public pagerui::SettingsBackend
         // The SD card's own: done here, without an admin message (restore then restores the copy it made)
         if (id == pagerui::ACT_SD_BACKUP) {
             pagerSdBackup(_note, sizeof(_note));
+            return;
+        }
+        if (id == pagerui::ACT_NFC_JOIN) {
+            pagerNfcStart(_note, sizeof(_note));
             return;
         }
         if (id == pagerui::ACT_WIFI_UPDATE || id == pagerui::ACT_WIFI_CHECK) {
