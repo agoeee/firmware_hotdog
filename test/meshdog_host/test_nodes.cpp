@@ -30,7 +30,8 @@ struct Fake : NodesBackend {
     NodeAction last;
     Fake()
     {
-        const char *names[] = {"Ridge Runner", "Base Camp", "Fire Tower", "Creek Side", "Summit Relay", "Trail Angel", "Mule Deer"};
+        const char *names[] = {"Ridge Runner", "Base Camp",   "Fire Tower", "Creek Side",
+                               "Summit Relay", "Trail Angel", "Mule Deer"};
         for (int i = 0; i < n; i++) {
             NodeInfo &d = db[i];
             d.num = 0x1000 + i * 7;
@@ -209,5 +210,15 @@ int main()
     float m, b;
     distanceBearing(0, 0, 0, 10000000, m, b); // 1 degree east on the equator
     assert(m > 111000 && m < 111400 && b > 89.9f && b < 90.1f);
+    distanceBearing(0, 1799000000, 0, -1799000000, m, b); // 0.2 degrees, over the date line
+    assert(m > 22000 && m < 22400 && b > 89.9f && b < 90.1f);
+    // a search that matched nothing puts the selection back on a node once it is widened
+    nodes.open();
+    for (const char *p = "zzzz"; *p; p++)
+        nodes.input(Key::Char, *p, 900000);
+    assert(nodes.shown() == 0);
+    for (int i = 0; i < 4; i++)
+        nodes.input(Key::Back, 0, 900000);
+    assert(nodes.shown() > 0 && nodes.selectedNode() != 0);
     puts("node checks passed");
 }

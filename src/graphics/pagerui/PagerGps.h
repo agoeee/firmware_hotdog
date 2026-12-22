@@ -16,11 +16,11 @@ struct GpsInfo {
     bool fix = false;
     uint8_t fixType = 0; // 2 = 2D, 3 = 3D
     uint8_t satellites = 0;
-    uint32_t hdop = 0;   // x100
+    uint32_t hdop = 0;                 // x100
     int32_t lat = 0, lon = 0, alt = 0; // 1e-7 degrees, metres
     uint32_t speedKmh = 0;
-    uint32_t track = 0;     // 1e-5 degrees
-    uint32_t fixAgeMs = 0;  // since the last fix; 0 never
+    uint32_t track = 0;    // 1e-5 degrees
+    uint32_t fixAgeMs = 0; // since the last fix; 0 never
 };
 
 class GpsBackend

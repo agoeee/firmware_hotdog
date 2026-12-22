@@ -21,6 +21,8 @@
 #include <esp_task_wdt.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <memory>
+#include <new>
 
 // Built without these, every HTTPS request fails before it starts (see the meshdog env's custom_sdkconfig)
 #if !CONFIG_ESP_HTTP_CLIENT_ENABLE_HTTPS
@@ -55,8 +57,7 @@ void step(const char *what)
     snprintf(stepName, sizeof(stepName), "%s", what ? what : "");
     stepMagic = what ? STEP_MAGIC : 0;
     if (what)
-        LOG_INFO("MeshDog update: %s (free internal %u, PSRAM %u)", what,
-                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+        LOG_INFO("MeshDog update: %s (free internal %u, PSRAM %u)", what, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
 
@@ -301,8 +302,7 @@ void pagerOtaFinishAtBoot(void (*status)(const char *))
     const esp_partition_t *running = esp_ota_get_running_partition();
     if (!running || running->subtype != ESP_PARTITION_SUBTYPE_APP_OTA_1)
         return;
-    const esp_partition_t *first =
-        esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
+    const esp_partition_t *first = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
     if (!first)
         return;
     // How long the image in this slot is
@@ -313,16 +313,20 @@ void pagerOtaFinishAtBoot(void (*status)(const char *))
     if (status)
         status("finishing the update...");
     // A 64 KB block at a time: erase, then copy, minding the watchdog between blocks
-    static uint8_t chunk[4096];
+    constexpr size_t CHUNK = 4096;
+    std::unique_ptr<uint8_t[]> chunk(new (std::nothrow) uint8_t[CHUNK]); // only here: not worth 4 KB of RAM for good
+    if (!chunk)
+        return;
     const size_t block = 64 * 1024;
     for (size_t at = 0; at < meta.image_len; at += block) {
         const size_t end = at + block < meta.image_len ? at + block : meta.image_len;
         const size_t eraseLen = ((end - at) + 4095) & ~(size_t)4095;
         if (esp_partition_erase_range(first, at, eraseLen) != ESP_OK)
             return; // the second slot still boots; the copy is tried again next start
-        for (size_t off = at; off < end; off += sizeof(chunk)) {
-            const size_t n = end - off < sizeof(chunk) ? end - off : sizeof(chunk);
-            if (esp_partition_read(running, off, chunk, n) != ESP_OK || esp_partition_write(first, off, chunk, n) != ESP_OK)
+        for (size_t off = at; off < end; off += CHUNK) {
+            const size_t n = end - off < CHUNK ? end - off : CHUNK;
+            if (esp_partition_read(running, off, chunk.get(), n) != ESP_OK ||
+                esp_partition_write(first, off, chunk.get(), n) != ESP_OK)
                 return;
         }
         esp_task_wdt_reset();

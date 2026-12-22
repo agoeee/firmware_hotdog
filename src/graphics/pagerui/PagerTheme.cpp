@@ -2,8 +2,8 @@
 #include "PagerTheme.h"
 #include "Hotdog.h"
 #include "Mamba.h"
-#include "Wubb.h"
 #include "PagerUiDraw.h"
+#include "Wubb.h"
 
 namespace pagerui
 {
@@ -19,8 +19,8 @@ const char *const HOTDOG_QUIPS[] = {"relish the signal", "i'm on a roll", "musta
                                     "ketchup with me later"};
 const char *const MAMBA_QUIPS[] = {"sssignal looking smooth", "stay low, stay cool", "no venom, just vibes",
                                    "hiss-teria on the mesh", "slide into my DMs"};
-const char *const WUBB_QUIPS[] = {"doing the McDonald's", "we love to see you smile", "wubb wubb wubb",
-                                  "knees in, knees out", "the mesh got me dancing"};
+const char *const WUBB_QUIPS[] = {"doing the McDonald's", "we love to see you smile", "wubb wubb wubb", "knees in, knees out",
+                                  "the mesh got me dancing"};
 
 const Theme THEMES[THEME_COUNT] = {
     // A grill at night: charcoal brown, bun-cream text, mustard, relish green and ketchup red
@@ -61,11 +61,6 @@ const Theme &theme()
 int themeId()
 {
     return current;
-}
-
-const char *themeName(int id)
-{
-    return id >= 0 && id < THEME_COUNT ? THEMES[id].name : "?";
 }
 
 } // namespace pagerui

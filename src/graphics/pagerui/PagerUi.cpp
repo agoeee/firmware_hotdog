@@ -12,11 +12,11 @@
 #include "PagerGps.h"
 #include "PagerHunt.h"
 #include "PagerMap.h"
-#include "PagerNodesBackend.h"
 #include "PagerNfc.h"
+#include "PagerNodesBackend.h"
 #include "PagerOta.h"
-#include "PagerSd.h"
 #include "PagerPower.h"
+#include "PagerSd.h"
 #include "PagerSettings.h"
 #include "PagerTheme.h"
 #include "PagerTileFetch.h"
@@ -225,10 +225,7 @@ class SdTiles : public pagerui::TileSource
     {
         return pagerReadTile(z, x, y, buf, cap, &len, &png);
     }
-    bool download(int z, double lat, double lon, char *note, size_t n) override
-    {
-        return pagerTilesStart(z, lat, lon, note, n);
-    }
+    bool download(int z, double lat, double lon, char *note, size_t n) override { return pagerTilesStart(z, lat, lon, note, n); }
 };
 #endif
 
@@ -430,7 +427,7 @@ class PagerUiThread : public concurrency::OSThread
 
         _app.tick(now);
         if (const int id = _app.takeThemeRequest(); id >= 0)
-            pagerStoreTheme(id); // the lock-screen Easter egg: save it like a Settings change
+            pagerStoreTheme(id);            // the lock-screen Easter egg: save it like a Settings change
         if (pagerui::themeId() != _theme) { // a new look: every pixel changes, so send the next frame whole
             _theme = pagerui::themeId();
             _fullFrame = true;
@@ -520,7 +517,7 @@ class PagerUiThread : public concurrency::OSThread
     // Publishes the last second's numbers, and logs them to the serial console once a minute
     void sample(uint32_t now)
     {
-        if (now - _winStart < 1000)
+        if (Throttle::isWithinTimespanMs(_winStart, 1000))
             return;
         const uint32_t span = now - _winStart;
         pagerStats.fps = _win.frames * 1000 / span;
@@ -681,7 +678,7 @@ class PagerUiThread : public concurrency::OSThread
             m.minutesLeft = gauge.minutesToEmpty;
             m.minutesToFull = gauge.minutesToFull;
         }
-        pagerPowerScreen(_awake, true); // WiFi switched on while dark wants full speed
+        pagerPowerScreen(_awake, true);                                  // WiFi switched on while dark wants full speed
         if (!_brightnessChangedAt && _brightness != pagerBrightness()) { // a new level from Settings
             _brightness = pagerBrightness();
             if (_lit)
@@ -821,7 +818,8 @@ class PagerUiThread : public concurrency::OSThread
         _app.model.unread = pagerChatStore().unreadTotal();
         if (!isMutedForPacket(*p)) {
             wake();
-            pagerHapticMessage(p->to == nodeDB->getNodeNum());
+            pagerHapticMessage(p->to == nodeDB->getNodeNum(),
+                               memchr(p->decoded.payload.bytes, '\a', p->decoded.payload.size) != nullptr);
         }
         _dirty = true;
         return 0;
@@ -860,7 +858,6 @@ class PagerUiThread : public concurrency::OSThread
 PagerUiThread *pagerUiThread;
 
 } // namespace
-
 
 void showPagerBootStatus(const char *status)
 {

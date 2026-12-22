@@ -52,7 +52,7 @@ uint32_t Hunt::resolve(uint8_t tx) const
     auto &slot = _known[0].tx == tx ? _known[0] : _known[1].tx == tx ? _known[1] : _known[_known[0].version > _known[1].version];
     if (slot.tx == tx && slot.version == _log.version() + 1)
         return slot.num;
-    slot = {tx, 0, _log.version() + 1}; // +1: version 0 is a real version, an empty slot is not
+    slot = {tx, 0, _log.version() + 1};      // +1: version 0 is a real version, an empty slot is not
     for (int i = 0; i < _log.count(); i++) { // a packet that came direct names the node in full
         const HuntSample &s = _log.get(i);
         if (s.hops == 0 && (s.from & 0xFF) == tx)
@@ -267,8 +267,7 @@ void Hunt::draw(lgfx::LGFXBase &g, uint32_t now)
             snprintf(n, sizeof(n), "!%04x", (unsigned)(p.num & 0xFFFF));
         const unsigned long ago = (unsigned long)((now - p.at) / 1000);
         if (!p.hopsOut && !p.hopsBack && p.hasUp)
-            snprintf(line, sizeof(line), "ping %s %lus ago: they hear you %.1f dB, you hear them %.1f dB", n, ago, p.up,
-                     p.down);
+            snprintf(line, sizeof(line), "ping %s %lus ago: they hear you %.1f dB, you hear them %.1f dB", n, ago, p.up, p.down);
         else if (!p.hopsOut && p.hasUp)
             snprintf(line, sizeof(line), "ping %s %lus ago: they hear you %.1f dB, reply took %u hops", n, ago, p.up,
                      (unsigned)p.hopsBack);

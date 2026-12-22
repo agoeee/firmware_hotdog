@@ -55,10 +55,6 @@ constexpr Choice C_TEAM[] = {{0, "Unspecifed color"}, {1, "White"},       {2, "Y
                              {12, "Green"},           {13, "Dark green"}, {14, "Brown"}};
 constexpr Choice C_TAK_ROLE[] = {{0, "Unspecifed"}, {1, "Teammember"},      {2, "Teamlead"}, {3, "Hq"}, {4, "Sniper"},
                                  {5, "Medic"},      {6, "Forwardobserver"}, {7, "RTO"},      {8, "K9"}};
-constexpr Choice C_CHANNEL_ROLE[] = {{0, "Disabled"}, {1, "Primary"}, {2, "Secondary"}};
-constexpr Choice C_POSITION_FLAGS[] = {{0, "Unset"},       {1, "Altitude"},  {2, "Altitude MSL"}, {4, "Geoidal separation"},
-                                       {8, "DOP"},         {16, "HVDOP"},    {32, "Satinview"},   {64, "Seq no"},
-                                       {128, "Timestamp"}, {256, "Heading"}, {512, "Speed"}};
 constexpr Choice C_HARDWARE[] = {{0, "UNSET"},
                                  {1, "TLORA_V2"},
                                  {2, "TLORA_V1"},
