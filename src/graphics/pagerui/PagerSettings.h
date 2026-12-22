@@ -14,7 +14,6 @@ namespace pagerui
 // Whether WiFi is connected right now, kept current by the firmware: Update over WiFi shows only then
 extern bool wifiOnline;
 
-
 struct Choice {
     int32_t value;
     const char *label;

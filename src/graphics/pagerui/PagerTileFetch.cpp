@@ -35,8 +35,8 @@
 namespace
 {
 const char *const DEFAULT_URL = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}";
-constexpr int DEFAULT_MAX_Z = 16; // the USGS layer's most detailed
-constexpr int MAX_TILES = 2000;   // about 30-60 MB of card, some minutes over WiFi
+constexpr int DEFAULT_MAX_Z = 16;      // the USGS layer's most detailed
+constexpr int MAX_TILES = 2000;        // about 30-60 MB of card, some minutes over WiFi
 constexpr size_t TILE_CAP = 96 * 1024; // what the map reads; bigger tiles are skipped
 
 enum class State : uint8_t { Idle, Running, Done };
@@ -49,7 +49,7 @@ int maxZ = DEFAULT_MAX_Z;
 
 struct Area {
     int z0, z1;
-    double lat, lon; // centre
+    double lat, lon;     // centre
     double halfW, halfH; // half the area in pixels at zoom zc
     int zc;
 } area;

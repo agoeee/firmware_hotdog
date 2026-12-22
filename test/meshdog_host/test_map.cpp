@@ -1,6 +1,6 @@
-#include <math.h>
 #include "PagerMap.h"
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 using namespace pagerui;
@@ -175,7 +175,8 @@ int main()
         // 0.02 degrees at zoom 13 is about 117 pixels: the node sits that far right of the centre
         const auto dot = c.readPixelRGB(240 + 116, 18 + 102);
         const uint32_t want = badgeColor(0x101);
-        assert(abs(dot.r - (int)(want >> 16)) < 9 && abs(dot.g - (int)(want >> 8 & 255)) < 9 && abs(dot.b - (int)(want & 255)) < 9);
+        assert(abs(dot.r - (int)(want >> 16)) < 9 && abs(dot.g - (int)(want >> 8 & 255)) < 9 &&
+               abs(dot.b - (int)(want & 255)) < 9);
         for (int i = 0; i < 20; i++)
             m.input(Key::Char, 'd', 2000);
         m.input(Key::Char, 't', 2000);

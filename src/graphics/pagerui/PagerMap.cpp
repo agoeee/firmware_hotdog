@@ -297,7 +297,8 @@ void MapView::draw(lgfx::LGFXBase &g, uint32_t now)
             const uint32_t t = _nodes.now();
             if (n.lastHeard && t >= n.lastHeard)
                 ago(t - n.lastHeard, when, sizeof(when));
-            snprintf(info, sizeof(info), "%s  %s  %s%s  press: details", n.longName, dist, when, when[0] ? " ago" : "not heard yet");
+            snprintf(info, sizeof(info), "%s  %s  %s%s  press: details", n.longName, dist, when,
+                     when[0] ? " ago" : "not heard yet");
         } else {
             info[0] = 0;
         }

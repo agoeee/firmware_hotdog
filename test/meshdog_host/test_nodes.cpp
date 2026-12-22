@@ -30,7 +30,8 @@ struct Fake : NodesBackend {
     NodeAction last;
     Fake()
     {
-        const char *names[] = {"Ridge Runner", "Base Camp", "Fire Tower", "Creek Side", "Summit Relay", "Trail Angel", "Mule Deer"};
+        const char *names[] = {"Ridge Runner", "Base Camp",   "Fire Tower", "Creek Side",
+                               "Summit Relay", "Trail Angel", "Mule Deer"};
         for (int i = 0; i < n; i++) {
             NodeInfo &d = db[i];
             d.num = 0x1000 + i * 7;

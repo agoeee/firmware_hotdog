@@ -8,12 +8,42 @@ namespace
 {
 // NFC Forum URI record prefixes, by the record's first payload byte
 const char *const URI_PREFIX[] = {
-    "",           "http://www.", "https://www.", "http://",     "https://",    "tel:",       "mailto:",
-    "ftp://anonymous:anonymous@", "ftp://ftp.", "ftps://",     "sftp://",     "smb://",     "nfs://",
-    "ftp://",     "dav://",      "news:",        "telnet://",   "imap:",       "rtsp://",    "urn:",
-    "pop:",       "sip:",        "sips:",        "tftp:",       "btspp://",    "btl2cap://", "btgoep://",
-    "tcpobex://", "irdaobex://", "file://",      "urn:epc:id:", "urn:epc:tag:", "urn:epc:pat:", "urn:epc:raw:",
-    "urn:epc:",   "urn:nfc:",
+    "",
+    "http://www.",
+    "https://www.",
+    "http://",
+    "https://",
+    "tel:",
+    "mailto:",
+    "ftp://anonymous:anonymous@",
+    "ftp://ftp.",
+    "ftps://",
+    "sftp://",
+    "smb://",
+    "nfs://",
+    "ftp://",
+    "dav://",
+    "news:",
+    "telnet://",
+    "imap:",
+    "rtsp://",
+    "urn:",
+    "pop:",
+    "sip:",
+    "sips:",
+    "tftp:",
+    "btspp://",
+    "btl2cap://",
+    "btgoep://",
+    "tcpobex://",
+    "irdaobex://",
+    "file://",
+    "urn:epc:id:",
+    "urn:epc:tag:",
+    "urn:epc:pat:",
+    "urn:epc:raw:",
+    "urn:epc:",
+    "urn:nfc:",
 };
 
 int b64(char c)
@@ -64,7 +94,7 @@ bool ndefFirstUri(const uint8_t *msg, size_t len, char *uri, size_t n)
         const uint8_t *payload = msg + at + typeLen + idLen;
         at += typeLen + idLen + payloadLen;
         if (chunked)
-            continue; // chunked records are not used for links
+            continue;                                                           // chunked records are not used for links
         if (tnf == 0x01 && typeLen == 1 && type[0] == 'U' && payloadLen >= 1) { // well-known URI
             const uint8_t code = payload[0];
             const char *prefix = code < sizeof(URI_PREFIX) / sizeof(URI_PREFIX[0]) ? URI_PREFIX[code] : "";

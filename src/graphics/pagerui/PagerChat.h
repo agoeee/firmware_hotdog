@@ -85,7 +85,7 @@ class ChatStore
     size_t unsavedSize() const;             // bytes journal() would write
     size_t journal(uint8_t *buf, size_t n) const;
     size_t replay(const uint8_t *buf, size_t n); // a whole journal file; returns the bytes it could use
-    void markSaved(); // after journal() or serialize() reached flash
+    void markSaved();                            // after journal() or serialize() reached flash
 
   private:
     ChatMsg *same(const ChatMsg &m); // the stored copy of m, matched on what never changes

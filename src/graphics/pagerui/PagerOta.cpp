@@ -57,8 +57,7 @@ void step(const char *what)
     snprintf(stepName, sizeof(stepName), "%s", what ? what : "");
     stepMagic = what ? STEP_MAGIC : 0;
     if (what)
-        LOG_INFO("MeshDog update: %s (free internal %u, PSRAM %u)", what,
-                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+        LOG_INFO("MeshDog update: %s (free internal %u, PSRAM %u)", what, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
 
@@ -303,8 +302,7 @@ void pagerOtaFinishAtBoot(void (*status)(const char *))
     const esp_partition_t *running = esp_ota_get_running_partition();
     if (!running || running->subtype != ESP_PARTITION_SUBTYPE_APP_OTA_1)
         return;
-    const esp_partition_t *first =
-        esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
+    const esp_partition_t *first = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
     if (!first)
         return;
     // How long the image in this slot is

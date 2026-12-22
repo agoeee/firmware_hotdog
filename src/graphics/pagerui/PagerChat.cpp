@@ -14,12 +14,21 @@ namespace
 constexpr int LIST_Y = 46;
 constexpr int COMPOSE_Y = 186, BUBBLE_W = 330;
 constexpr int CHIP_W = 34; // short-name badge
-int lineH() { return largeText ? 24 : 16; }    // message text lines
-int pickRows() { return largeText ? 5 : 6; }   // contact picker rows
-int pickH() { return largeText ? 28 : 22; }
+int lineH()
+{
+    return largeText ? 24 : 16;
+} // message text lines
+int pickRows()
+{
+    return largeText ? 5 : 6;
+} // contact picker rows
+int pickH()
+{
+    return largeText ? 28 : 22;
+}
 constexpr uint32_t MAGIC = 0x4D444348; // "MDCH"
-constexpr uint8_t VERSION = 2; // 1 had no generation
-constexpr size_t HEADER = 4 * 4 + 5; // a message's fixed fields
+constexpr uint8_t VERSION = 2;         // 1 had no generation
+constexpr size_t HEADER = 4 * 4 + 5;   // a message's fixed fields
 
 // Splits s into lines that fit width w. Returns the number of lines, each as offset and length.
 int wrap(lgfx::LGFXBase &g, const char *s, int w, int16_t *start, uint8_t *len, int max)

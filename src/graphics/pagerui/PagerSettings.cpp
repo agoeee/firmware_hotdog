@@ -156,20 +156,24 @@ constexpr Choice C_PSK_CHOICES[] = {{PSK_KEEP, "Keep current key"},
 constexpr Choice C_EXIT_CHOICES[] = {{0, "Save and apply"}, {1, "Discard changes"}, {2, "Keep editing"}};
 
 // When a row shows: each takes the staged settings and the channel the page is for
-#define WHEN(name, expr) \
-    bool name([[maybe_unused]] const Staged &s, [[maybe_unused]] int c) { return (expr); }
+#define WHEN(name, expr)                                                                                                         \
+    bool name([[maybe_unused]] const Staged &s, [[maybe_unused]] int c)                                                          \
+    {                                                                                                                            \
+        return (expr);                                                                                                           \
+    }
 WHEN(loraPreset, s.config.lora.use_preset)
 WHEN(loraManual, !s.config.lora.use_preset)
 WHEN(btFixed, s.config.bluetooth.mode == meshtastic_Config_BluetoothConfig_PairingMode_FIXED_PIN)
 WHEN(wifiOn, s.config.network.wifi_enabled)
-WHEN(staticIp, s.config.network.wifi_enabled && s.config.network.address_mode == meshtastic_Config_NetworkConfig_AddressMode_STATIC)
+WHEN(staticIp,
+     s.config.network.wifi_enabled &&s.config.network.address_mode == meshtastic_Config_NetworkConfig_AddressMode_STATIC)
 WHEN(gpsOn, s.config.position.gps_mode == meshtastic_Config_PositionConfig_GpsMode_ENABLED)
 WHEN(smartOn, s.config.position.position_broadcast_smart_enabled)
 WHEN(fixedOn, s.config.position.fixed_position)
 WHEN(chanSecondary, c > 0)
 WHEN(chanOn, c == 0 || s.channel[c].role != meshtastic_Channel_Role_DISABLED)
 WHEN(mqttOn, s.module.mqtt.enabled)
-WHEN(mapOn, s.module.mqtt.enabled && s.module.mqtt.map_reporting_enabled)
+WHEN(mapOn, s.module.mqtt.enabled &&s.module.mqtt.map_reporting_enabled)
 WHEN(serialOn, s.module.serial.enabled)
 WHEN(extOn, s.module.external_notification.enabled)
 WHEN(sfOn, s.module.store_forward.enabled)
@@ -178,19 +182,26 @@ WHEN(neighborOn, s.module.neighbor_info.enabled)
 WHEN(detectOn, s.module.detection_sensor.enabled)
 WHEN(paxOn, s.module.paxcounter.enabled)
 WHEN(ambientOn, s.module.ambient_lighting.led_state)
-WHEN(beaconBroadcast, s.module.mesh_beacon.flags & meshtastic_ModuleConfig_MeshBeaconConfig_Flags_FLAG_BROADCAST_ENABLED)
+WHEN(beaconBroadcast, s.module.mesh_beacon.flags &meshtastic_ModuleConfig_MeshBeaconConfig_Flags_FLAG_BROADCAST_ENABLED)
 WHEN(wifiUp, wifiOnline)
 #undef WHEN
 
 const Field F_ROOT[] = {
-    F_ACT("Save changes", ACT_SAVE), F_ENUM("Theme", uiTheme, C_THEME).note("the look and the mascot"),
+    F_ACT("Save changes", ACT_SAVE),
+    F_ENUM("Theme", uiTheme, C_THEME).note("the look and the mascot"),
     F_ENUM("Text size", uiLargeText, C_TEXT_SIZE).note("bigger text in lists and messages"),
-    F_LINK("User", P_USER),          F_LINK("LoRa radio", P_LORA),
-    F_LINK("Channels", P_CHANNELS),  F_LINK("Device", P_DEVICE),
-    F_LINK("Position", P_POSITION),  F_LINK("Power", P_POWER),
-    F_LINK("Display", P_DISPLAY),    F_LINK("Bluetooth", P_BLUETOOTH),
-    F_LINK("Network", P_NETWORK),    F_LINK("Security", P_SECURITY),
-    F_LINK("Modules", P_MODULES),    F_LINK("Maintenance", P_MAINT),
+    F_LINK("User", P_USER),
+    F_LINK("LoRa radio", P_LORA),
+    F_LINK("Channels", P_CHANNELS),
+    F_LINK("Device", P_DEVICE),
+    F_LINK("Position", P_POSITION),
+    F_LINK("Power", P_POWER),
+    F_LINK("Display", P_DISPLAY),
+    F_LINK("Bluetooth", P_BLUETOOTH),
+    F_LINK("Network", P_NETWORK),
+    F_LINK("Security", P_SECURITY),
+    F_LINK("Modules", P_MODULES),
+    F_LINK("Maintenance", P_MAINT),
     F_LINK("About", P_ABOUT),
 };
 
@@ -222,8 +233,9 @@ const Field F_LORA[] = {
 };
 
 const Field F_CHANNELS_LIST[] = {
-    F_CH(0), F_CH(1), F_CH(2), F_CH(3), F_CH(4), F_CH(5), F_CH(6), F_CH(7),
-    F_ACT("Add channel from NFC tag", ACT_NFC_JOIN).note("hold a tag with a channel link to the pager"),
+    F_CH(0), F_CH(1), F_CH(2),
+    F_CH(3), F_CH(4), F_CH(5),
+    F_CH(6), F_CH(7), F_ACT("Add channel from NFC tag", ACT_NFC_JOIN).note("hold a tag with a channel link to the pager"),
 };
 
 const Field F_CHANNEL_FIELDS[] = {
@@ -532,24 +544,21 @@ const Field F_ABOUT[] = {
     F_INFO("Firmware", INFO_FIRMWARE),      F_INFO("Hardware", INFO_HARDWARE), F_INFO("Node ID", INFO_NODE_ID),
     F_INFO("Uptime", INFO_UPTIME),          F_INFO("Battery", INFO_BATTERY),   F_INFO("Channel use", INFO_CHANNEL_UTIL),
     F_INFO("Airtime (1 h)", INFO_AIR_UTIL), F_INFO("Nodes", INFO_NODES),       F_INFO("Signal", INFO_SIGNAL),
-    F_INFO("Storage", INFO_STORAGE),        F_LINK("Diagnostics", P_DIAG),
-    F_ACT("Restart", ACT_REBOOT).ask(),     F_ACT("Shut down", ACT_SHUTDOWN).ask(),
+    F_INFO("Storage", INFO_STORAGE),        F_LINK("Diagnostics", P_DIAG),     F_ACT("Restart", ACT_REBOOT).ask(),
+    F_ACT("Shut down", ACT_SHUTDOWN).ask(),
 };
 
 // Measurements for the optimization pass, refreshed each second
 const Field F_DIAG[] = {
-    F_INFO("Frames", INFO_DIAG_FPS),         F_INFO("Draw time", INFO_DIAG_DRAW),    F_INFO("Bus time", INFO_DIAG_BUS),
-    F_INFO("Sent to panel", INFO_DIAG_DATA), F_INFO("Free RAM", INFO_DIAG_RAM),      F_INFO("Free PSRAM", INFO_DIAG_PSRAM),
-    F_INFO("Stack left", INFO_DIAG_STACK),   F_INFO("Flash saves", INFO_DIAG_SAVES),
-    F_INFO("Radio", INFO_DIAG_RADIO),
-    F_INFO("Clocks", INFO_DIAG_CLOCKS),
+    F_INFO("Frames", INFO_DIAG_FPS),          F_INFO("Draw time", INFO_DIAG_DRAW),
+    F_INFO("Bus time", INFO_DIAG_BUS),        F_INFO("Sent to panel", INFO_DIAG_DATA),
+    F_INFO("Free RAM", INFO_DIAG_RAM),        F_INFO("Free PSRAM", INFO_DIAG_PSRAM),
+    F_INFO("Stack left", INFO_DIAG_STACK),    F_INFO("Flash saves", INFO_DIAG_SAVES),
+    F_INFO("Radio", INFO_DIAG_RADIO),         F_INFO("Clocks", INFO_DIAG_CLOCKS),
     F_INFO("Battery now", INFO_DIAG_BATTERY), F_INFO("Battery capacity", INFO_DIAG_BATTERY_HEALTH),
 };
 
-#define S_PAGE(title, arr)                                                                                                       \
-    {                                                                                                                            \
-        title, arr, (uint8_t)(sizeof(arr) / sizeof(arr[0]))                                                                      \
-    }
+#define S_PAGE(title, arr) {title, arr, (uint8_t)(sizeof(arr) / sizeof(arr[0]))}
 const Page PAGES[P_COUNT] = {
     S_PAGE("SETTINGS", F_ROOT),
     S_PAGE("USER", F_USER),
@@ -608,7 +617,7 @@ int64_t getInt(const Staged &s, const Field &f, int chan)
     const bool sign = f.lo < 0 || f.kind == FK::Deg;
     switch (f.size) {
     case 1:
-        return sign ? (int64_t) * (const int8_t *)p : (int64_t)*p;
+        return sign ? (int64_t)*(const int8_t *)p : (int64_t)*p;
     case 2: {
         uint16_t v;
         memcpy(&v, p, 2);
@@ -1320,8 +1329,10 @@ void Settings::draw(lgfx::LGFXBase &g, uint32_t now)
         bool actionMenu = f.kind == FK::Link;
         for (int i = 0; actionMenu && i < PAGES[f.hi].count; i++)
             actionMenu = PAGES[f.hi].fields[i].kind == FK::Action;
-        const uint32_t labelColor =
-            isAction || actionMenu ? (f.hi == ACT_SAVE && isAction ? AMBER : danger ? RED : ACCENT) : (sel ? TEXT : DIM);
+        const uint32_t labelColor = isAction || actionMenu ? (f.hi == ACT_SAVE && isAction ? AMBER
+                                                              : danger                     ? RED
+                                                                                           : ACCENT)
+                                                           : (sel ? TEXT : DIM);
         text(g, label, 10, y + 1, labelColor, body());
         g.setFont(body());
         const int labelW = g.textWidth(label);

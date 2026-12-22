@@ -158,8 +158,7 @@ int main()
         if (i % 3 == 0)
             log.add(sample(t, 0x1000u * (i % 9), -25.0f + (i % 50), -130 + i % 70, (i % 5) - 1, (uint8_t)(i % 11)));
         const int r = i * 7919 % 100;
-        a.input(r < 30 ? Key::Next : r < 50 ? Key::Prev : r < 55 ? Key::Press : r < 58 ? Key::Back : Key::Char,
-                "mcx"[i % 3]);
+        a.input(r < 30 ? Key::Next : r < 50 ? Key::Prev : r < 55 ? Key::Press : r < 58 ? Key::Back : Key::Char, "mcx"[i % 3]);
         t += 377;
         if (i % 7 == 0) {
             a.tick(t);

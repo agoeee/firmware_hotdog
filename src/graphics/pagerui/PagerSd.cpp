@@ -137,7 +137,10 @@ bool pagerSdRestore(char *note, size_t n)
     } else {
         FSCom.remove(TMP);
     }
-    snprintf(note, n, valid ? "restoring - restarts" : copied ? "the backup on the card is damaged" : "could not read the backup");
+    snprintf(note, n,
+             valid    ? "restoring - restarts"
+             : copied ? "the backup on the card is damaged"
+                      : "could not read the backup");
     return valid;
 }
 

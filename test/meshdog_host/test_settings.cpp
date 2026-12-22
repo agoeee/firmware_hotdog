@@ -166,7 +166,7 @@ int main()
     keys(a, Key::Prev, 20);
     keys(a, Key::Next, 3); // Save, Theme, Text size, User
     a.input(Key::Press);
-    a.input(Key::Press); // Long name
+    a.input(Key::Press);   // Long name
     keys(a, Key::Back, 4); // "Base Camp" -> "Base "
     type(a, "Dog");
     shot(a, "name_edit", 1700);
@@ -253,8 +253,8 @@ int main()
         d.input(Key::Press);
         d.input(Key::Char, 's');
         keys(d, Key::Next, 2); // Theme, Text size, User
-        keys(d, Key::Press); // User
-        keys(d, Key::Press); // Long name
+        keys(d, Key::Press);   // User
+        keys(d, Key::Press);   // Long name
         keys(d, Key::Back, 9); // erase "Base Camp"
         type(d, "   ");
         d.input(Key::Press);
@@ -268,11 +268,11 @@ int main()
         dev.device.config.security.private_key.size = 32;
         dev.device.config.security.private_key.bytes[0] = 0xAB;
         d.input(Key::Back);
-        d.input(Key::Back); // exit prompt
+        d.input(Key::Back);  // exit prompt
         d.input(Key::Press); // save
         assert(dev.applied == 1);
         assert(dev.device.owner.is_unmessagable && dev.device.owner.has_is_unmessagable);
-        assert(dev.device.config.lora.hop_limit == 6);           // not reverted
+        assert(dev.device.config.lora.hop_limit == 6);                   // not reverted
         assert(dev.device.config.security.private_key.bytes[0] == 0xAB); // not reverted
 
         // a managed node refuses local saves
@@ -432,7 +432,12 @@ int main()
     srand(7);
     for (int i = 0; i < 30000; i++) {
         const int r = rand() % 100;
-        Key k = r < 35 ? Key::Next : r < 50 ? Key::Prev : r < 75 ? Key::Press : r < 85 ? Key::Back : r < 88 ? Key::Cancel : Key::Char;
+        Key k = r < 35   ? Key::Next
+                : r < 50 ? Key::Prev
+                : r < 75 ? Key::Press
+                : r < 85 ? Key::Back
+                : r < 88 ? Key::Cancel
+                         : Key::Char;
         if (b.screen() != Screen::Settings) {
             b.input(Key::Char, 's');
             continue;

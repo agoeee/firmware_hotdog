@@ -1,8 +1,8 @@
 // Colours and text helpers shared by the MeshDog screens.
 #pragma once
 #include <LovyanGFX.hpp>
-#include <stddef.h>
 #include <ctype.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -63,8 +63,14 @@ inline const lgfx::IFont *body()
 {
     return largeText ? (const lgfx::IFont *)&fonts::FreeSans12pt7b : (const lgfx::IFont *)&fonts::Font2;
 }
-inline int rowH() { return largeText ? 28 : 20; } // list rows
-inline int rows() { return largeText ? 5 : 7; }   // list rows that fit between header and footer
+inline int rowH()
+{
+    return largeText ? 28 : 20;
+} // list rows
+inline int rows()
+{
+    return largeText ? 5 : 7;
+} // list rows that fit between header and footer
 
 // Shortens s in place, with "..", until it fits in w pixels of the font.
 inline void fit(lgfx::LGFXBase &g, char *s, int w, const lgfx::IFont *font = &fonts::Font2)
