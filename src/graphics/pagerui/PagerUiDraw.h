@@ -45,6 +45,7 @@ inline void text(lgfx::LGFXBase &g, const char *s, int x, int y, uint32_t color,
 // Large text: lists, messages and settings in a bigger font with taller rows, for easier reading.
 // Headers, hints, the status bar and the lock screen keep their size.
 extern bool largeText;
+
 // Whether needle appears in hay, ignoring case: the search boxes
 inline bool containsNoCase(const char *hay, const char *needle)
 {
@@ -124,7 +125,6 @@ inline void dropChar(char *s)
         s[n - 1] = 0;
 }
 
-// A short message in an amber pill that times out after three seconds.
 // Scrolls a list so the selected row shows; with count, also so no blank rows show at the end.
 template <typename T> inline void keepVisible(T &top, int index, int rows, int count = -1)
 {
@@ -137,6 +137,7 @@ template <typename T> inline void keepVisible(T &top, int index, int rows, int c
         top = (T)last;
 }
 
+// A short message in an amber pill that times out after three seconds.
 struct Notice {
     char text[80] = "";
     uint32_t at = 0;

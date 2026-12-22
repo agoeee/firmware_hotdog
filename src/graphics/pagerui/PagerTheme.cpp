@@ -63,10 +63,5 @@ int themeId()
     return current;
 }
 
-const char *themeName(int id)
-{
-    return id >= 0 && id < THEME_COUNT ? THEMES[id].name : "?";
-}
-
 } // namespace pagerui
 #endif

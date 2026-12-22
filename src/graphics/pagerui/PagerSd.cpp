@@ -163,7 +163,8 @@ bool pagerSdExportChats(char *note, size_t n)
     }
     char line[400], when[24], where[48], who[48], sn[8];
     int written = 0;
-    for (int i = 0; i < store.count(); i++) {
+    bool full = false;
+    for (int i = 0; i < store.count() && !full; i++) {
         const pagerui::ChatMsg &m = store.at(i);
         if (m.time) {
             const time_t t = (time_t)((int64_t)m.time + offset);
@@ -193,15 +194,16 @@ bool pagerSdExportChats(char *note, size_t n)
         }
         const int len = snprintf(line, sizeof(line), "%s  %s  %s: %s\n", when, where, who, m.text);
         concurrency::LockGuard g(spiLock);
-        out.write((const uint8_t *)line, len < (int)sizeof(line) ? len : (int)sizeof(line) - 1);
-        written++;
+        const size_t size = len < (int)sizeof(line) ? len : (int)sizeof(line) - 1;
+        full = out.write((const uint8_t *)line, size) != size;
+        written += !full;
     }
     {
         concurrency::LockGuard g(spiLock);
         out.close();
     }
-    snprintf(note, n, "%d messages saved to chats.txt", written);
-    return true;
+    snprintf(note, n, full ? "SD card full or gone: %d messages saved" : "%d messages saved to chats.txt", written);
+    return !full;
 }
 
 bool pagerSdCardReady()

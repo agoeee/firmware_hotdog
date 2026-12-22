@@ -83,6 +83,24 @@ struct Tiles : TileSource {
         return true;
     }
 };
+// Us just west of the date line, one node just east of it
+struct DateLine : Fake {
+    int count() override { return 2; }
+    bool node(int i, NodeInfo &o, bool full) override
+    {
+        if (!Fake::node(i, o, full))
+            return false;
+        o.lat = 0;
+        o.lon = -1799900000;
+        return true;
+    }
+    bool ourPosition(int32_t &lat, int32_t &lon) override
+    {
+        lat = 0;
+        lon = 1799900000;
+        return true;
+    }
+};
 int main()
 {
     c.setColorDepth(16);
@@ -144,6 +162,30 @@ int main()
             a.tick(t);
             a.drawFrame(c);
         }
+    }
+    // Across the date line and at the poles: the neighbour shows, and tiles are asked for at real places
+    {
+        DateLine edge;
+        MapView m(edge, &tiles, &bg, buf, sizeof(buf));
+        m.open();
+        for (int i = 0; i < 12; i++) {
+            c.fillScreen(0);
+            m.draw(c, 1000 + i);
+        }
+        // 0.02 degrees at zoom 13 is about 117 pixels: the node sits that far right of the centre
+        const auto dot = c.readPixelRGB(240 + 116, 18 + 102);
+        const uint32_t want = badgeColor(0x101);
+        assert(abs(dot.r - (int)(want >> 16)) < 9 && abs(dot.g - (int)(want >> 8 & 255)) < 9 && abs(dot.b - (int)(want & 255)) < 9);
+        for (int i = 0; i < 20; i++)
+            m.input(Key::Char, 'd', 2000);
+        m.input(Key::Char, 't', 2000);
+        assert(tiles.dlLon > -180 && tiles.dlLon < -179);
+        while (m.zoom() > 2)
+            m.input(Key::Prev, 0, 2000);
+        for (int i = 0; i < 50; i++)
+            m.input(Key::Char, 'w', 2000);
+        m.input(Key::Char, 't', 2000);
+        assert(tiles.dlLat > 85 && tiles.dlLat < 85.1);
     }
     puts("map checks passed");
 }

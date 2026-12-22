@@ -26,7 +26,6 @@ enum ThemeId : uint8_t { THEME_HOTDOG = 0, THEME_MAMBA = 1, THEME_WUBB = 2 };
 const Theme &theme();
 void setTheme(int id); // also sets the palette every screen draws with
 int themeId();
-const char *themeName(int id);
 
 inline void drawMascot(lgfx::LGFXBase &g, int x, int ground, uint32_t ms, bool excited)
 {

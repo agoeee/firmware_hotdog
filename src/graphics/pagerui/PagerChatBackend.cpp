@@ -463,7 +463,7 @@ void save()
         concurrency::LockGuard g(spiLock);
         haveHistory = FSCom.exists(HISTORY_FILE);
     }
-    const bool ok = haveHistory && journalSize + store->unsavedSize() <= JOURNAL_MAX ? saveChanges() : saveAll();
+    const bool ok = haveHistory && journalSize + pagerui::ChatStore::JOURNAL_HEADER + store->unsavedSize() <= JOURNAL_MAX ? saveChanges() : saveAll();
     saves++;
     if (ok) {
         store->markSaved();
@@ -528,8 +528,10 @@ void pagerChatService(uint32_t nowMs)
         changedVersion = store->version();
         changedAt = nowMs;
     }
-    if (savedVersion != changedVersion && nowMs - changedAt >= SAVE_AFTER_MS)
+    if (savedVersion != changedVersion && nowMs - changedAt >= SAVE_AFTER_MS) {
         save();
+        changedAt = nowMs; // a save that failed waits its turn again instead of hammering the flash
+    }
 }
 
 void pagerChatStopSaving()

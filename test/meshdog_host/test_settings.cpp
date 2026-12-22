@@ -397,6 +397,31 @@ int main()
         assert(offline.fired & (1u << ACT_REBOOT));
     }
 
+    {
+        Fake exact;
+        exact.device.config.lora.override_frequency = 906.87543f;
+        Settings s(exact);
+        s.open();
+        for (int i = 0; i < 3; i++)
+            s.input(Key::Next, 0, 1000);
+        s.input(Key::Press, 0, 1000); // LoRa radio
+        for (int i = 0; i < 4; i++)
+            s.input(Key::Next, 0, 1000);
+        s.input(Key::Press, 0, 1000); // Hop limit
+        for (int i = 0; i < 19; i++)
+            s.input(Key::Char, '9', 1000);
+        s.input(Key::Next, 0, 1000); // the wheel on a number far too long to hold
+        s.input(Key::Press, 0, 1000);
+        assert(!s.editing() && s.staged().config.lora.hop_limit == 7);
+        while (s.index() != 10)
+            s.input(Key::Next, 0, 1000);
+        const int before = s.changes();
+        s.input(Key::Press, 0, 1000); // Override frequency, shown as 906.875
+        assert(s.editing());
+        s.input(Key::Press, 0, 1000);
+        assert(!s.editing() && s.changes() == before); // opened and closed: not a change
+    }
+
     // Every page renders, every row can be visited, random input never breaks anything
     Fake fresh;
     Settings s2(fresh);

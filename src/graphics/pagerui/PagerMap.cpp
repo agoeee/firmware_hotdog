@@ -33,7 +33,9 @@ void MapView::toScreen(int32_t lat, int32_t lon, int &x, int &y) const
 {
     double px, py;
     project(lat, lon, px, py);
-    x = (int)lround(px - _cx) + WIDTH / 2;
+    const double world = TILE * (double)(1L << _z);
+    const double dx = px - _cx; // the short way round, so a node just across the date line shows
+    x = (int)lround(dx > world / 2 ? dx - world : dx < -world / 2 ? dx + world : dx) + WIDTH / 2;
     y = (int)lround(py - _cy) + TOP + (HEIGHT - TOP) / 2;
 }
 
@@ -41,6 +43,13 @@ void MapView::centerOn(int32_t lat, int32_t lon)
 {
     project(lat, lon, _cx, _cy);
     _centred = true;
+}
+
+void MapView::keepOnWorld()
+{
+    const double world = TILE * (double)(1L << _z);
+    _cx = _cx < 0 ? _cx + world : _cx >= world ? _cx - world : _cx;
+    _cy = _cy < 0 ? 0 : _cy > world ? world : _cy;
 }
 
 void MapView::open()
@@ -68,7 +77,6 @@ void MapView::refresh(uint32_t now)
         p.lat = n.lat;
         p.lon = n.lon;
         memcpy(p.shortName, n.shortName, sizeof(p.shortName));
-        p.fav = n.favorite;
     }
     _sel = -1;
     for (int i = 0; i < _count; i++)
@@ -179,7 +187,9 @@ bool MapView::input(Key k, char c, uint32_t now)
             _cx -= step;
         else if (c == 'd')
             _cx += step;
-        else if (c == 'c' && _haveUs) {
+        if (strchr("wasd", c)) {
+            keepOnWorld();
+        } else if (c == 'c' && _haveUs) {
             centerOn(_usLat, _usLon);
             _sel = -1;
         } else if (c == 't' && _tiles) { // get tiles for this area over WiFi
@@ -233,13 +243,13 @@ void MapView::draw(lgfx::LGFXBase &g, uint32_t now)
         if (sel)
             g.drawCircle(x, y, 8, rgb(g, 0xffffff));
         if (_z >= 9 || sel) {
+            char sn[8];
+            ascii(_pts[i].shortName, sn, sizeof(sn));
             g.setFont(&fonts::Font0);
-            const int w = g.textWidth(_pts[i].shortName) + 6;
+            const int w = g.textWidth(sn) + 6;
             g.fillRoundRect(x + 5, y - 13, w, 11, 3, rgb(g, sel ? 0xffffff : badgeColor(_pts[i].num)));
             g.setTextColor(rgb(g, BG));
             g.setTextDatum(lgfx::textdatum_t::top_left);
-            char sn[8];
-            ascii(_pts[i].shortName, sn, sizeof(sn));
             g.drawString(sn, x + 8, y - 11);
         }
     }
@@ -287,7 +297,7 @@ void MapView::draw(lgfx::LGFXBase &g, uint32_t now)
             const uint32_t t = _nodes.now();
             if (n.lastHeard && t >= n.lastHeard)
                 ago(t - n.lastHeard, when, sizeof(when));
-            snprintf(info, sizeof(info), "%s  %s  %s ago  press: details", n.longName, dist, when);
+            snprintf(info, sizeof(info), "%s  %s  %s%s  press: details", n.longName, dist, when, when[0] ? " ago" : "not heard yet");
         } else {
             info[0] = 0;
         }

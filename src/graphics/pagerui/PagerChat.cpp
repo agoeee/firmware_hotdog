@@ -330,7 +330,9 @@ void Chats::openConversation(const Conversation &c)
 {
     _inChat = true;
     _picking = false;
-    _cur = c;
+    if (!(_draftFor == c)) // a draft left unsent stays with the conversation it was typed in
+        _draft[0] = 0;
+    _cur = _draftFor = c;
     _scroll = 0;
     _store.markRead(c);
 }
@@ -532,9 +534,13 @@ void ticks(lgfx::LGFXBase &g, int x, int y, int count, uint32_t color)
     }
 }
 
-uint32_t dayOf(uint32_t t)
+// Whether two times fall on the same day in the user's time zone
+bool sameDay(ChatBackend &b, uint32_t t, uint32_t u)
 {
-    return t / 86400; // only notices a change; the label comes from the backend
+    char dt[24], du[24];
+    b.day(t, dt, sizeof(dt));
+    b.day(u, du, sizeof(du));
+    return strcmp(dt, du) == 0;
 }
 } // namespace
 
@@ -688,7 +694,7 @@ void Chats::drawChat(lgfx::LGFXBase &g, uint32_t now)
         const ChatMsg *prev = k > 0 ? &_store.at(idx[k - 1]) : nullptr;
         const bool mine = m.flags & MSG_MINE;
         // A new group: another sender, ten minutes apart, or another day
-        const bool newDay = !prev || (m.time && prev->time && dayOf(m.time) != dayOf(prev->time));
+        const bool newDay = !prev || (m.time && prev->time && !sameDay(_backend, m.time, prev->time));
         const bool group = newDay || prev->from != m.from || ((prev->flags ^ m.flags) & MSG_MINE) ||
                            (m.time && prev->time && m.time - prev->time > 600);
         char clean[256];

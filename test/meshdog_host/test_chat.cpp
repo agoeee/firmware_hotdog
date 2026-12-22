@@ -186,6 +186,39 @@ int main()
     assert(strlen(chats.draft()) == TEXT_MAX);
     shot(a, "limit", 11000);
 
+    // a draft waits in its own conversation, and never turns up in another
+    chats.openConversation(Conversation{false, 0, 0});
+    assert(strlen(chats.draft()) == TEXT_MAX);
+    chats.openConversation(Conversation{true, 0x1003, 0});
+    assert(chats.draft()[0] == 0);
+
+    // the day divider follows the user's own midnight, not UTC's (six hours ahead here)
+    {
+        struct Behind : Fake {
+            int asked = 0;
+            void day(uint32_t t, char *buf, size_t n) override
+            {
+                asked++;
+                snprintf(buf, n, "day %u", (unsigned)((t - 6 * 3600) / 86400));
+            }
+        } behind;
+        const uint32_t midnightUtc = 1764806400; // 18:00 local
+        auto drawn = [&](uint32_t t1, uint32_t t2) {
+            ChatStore s;
+            s.add(incoming(1, 0x1001, false, 0, "before", t1));
+            s.add(incoming(2, 0x1001, false, 0, "after", t2));
+            Chats ch(s, behind);
+            ch.openConversation(Conversation{false, 0, 0});
+            behind.asked = 0;
+            c.fillScreen(0);
+            ch.draw(c, 1000);
+            return behind.asked;
+        };
+        // each comparison asks twice; each divider drawn asks once more
+        assert(drawn(midnightUtc - 300, midnightUtc + 300) == 3);                       // one evening: one divider
+        assert(drawn(midnightUtc + 6 * 3600 - 300, midnightUtc + 6 * 3600 + 300) == 4); // over local midnight: two
+    }
+
     // save and load keeps everything, and a message still sending is no longer waiting
     store.find(501, true)->status = MSG_SENDING;
     static uint8_t buf[200000];

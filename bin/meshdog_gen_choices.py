@@ -10,7 +10,6 @@ def enum(name):
     assert m,name
     body=re.sub(r'/\*.*?\*/','',m.group(1),flags=re.S)
     return [(v,int(n,0)) for v,n in re.findall(r'%s_(\w+)\s*=\s*(-?\w+)'%name,body)]
-KEEP={'region'}
 STRIP={'OLED':'OLED_','SERIAL_BAUD':'BAUD_','AUDIO_BAUD':'CODEC2_','SIGNATURE':'PACKET_SIGNATURE_POLICY_'}
 def pretty(s,kind):
     if kind=='keep': return s
@@ -39,8 +38,6 @@ tables=[
  ('TRIGGER','meshtastic_ModuleConfig_DetectionSensorConfig_TriggerType',''),
  ('TEAM','meshtastic_Team',''),
  ('TAK_ROLE','meshtastic_MemberRole',''),
- ('CHANNEL_ROLE','meshtastic_Channel_Role',''),
- ('POSITION_FLAGS','meshtastic_Config_PositionConfig_PositionFlags',''),
  ('HARDWARE','meshtastic_HardwareModel','keep'),
  ('ROUTING_ERROR','meshtastic_Routing_Error',''),
 ]

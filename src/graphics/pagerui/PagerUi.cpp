@@ -520,7 +520,7 @@ class PagerUiThread : public concurrency::OSThread
     // Publishes the last second's numbers, and logs them to the serial console once a minute
     void sample(uint32_t now)
     {
-        if (now - _winStart < 1000)
+        if (Throttle::isWithinTimespanMs(_winStart, 1000))
             return;
         const uint32_t span = now - _winStart;
         pagerStats.fps = _win.frames * 1000 / span;
@@ -821,7 +821,8 @@ class PagerUiThread : public concurrency::OSThread
         _app.model.unread = pagerChatStore().unreadTotal();
         if (!isMutedForPacket(*p)) {
             wake();
-            pagerHapticMessage(p->to == nodeDB->getNodeNum());
+            pagerHapticMessage(p->to == nodeDB->getNodeNum(),
+                               memchr(p->decoded.payload.bytes, '\a', p->decoded.payload.size) != nullptr);
         }
         _dirty = true;
         return 0;
@@ -860,7 +861,6 @@ class PagerUiThread : public concurrency::OSThread
 PagerUiThread *pagerUiThread;
 
 } // namespace
-
 
 void showPagerBootStatus(const char *status)
 {

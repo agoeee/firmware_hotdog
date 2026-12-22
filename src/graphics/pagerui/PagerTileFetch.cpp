@@ -215,7 +215,7 @@ void run(void *)
     if (!body.buf)
         snprintf(result, sizeof(result), "no memory for map tiles");
     else if (streak >= 8)
-        snprintf(result, sizeof(result), "tiles stopped: server not answering (%d saved)", (int)fetched);
+        snprintf(result, sizeof(result), "tiles stopped: no answer from server or card (%d saved)", (int)fetched);
     else if (stopAsked)
         snprintf(result, sizeof(result), "tiles stopped - %d saved", (int)fetched);
     else

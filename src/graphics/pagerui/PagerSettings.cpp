@@ -18,9 +18,6 @@ int pickRows()
 {
     return largeText ? 5 : 7;
 }
-} // namespace
-namespace
-{
 
 enum PageId : uint8_t {
     P_ROOT,
@@ -929,6 +926,14 @@ void Settings::commitEdit(uint32_t now)
     const int chan = _stack[_depth].chan;
     char err[64] = "";
     char *end = nullptr;
+    if (f.kind == FK::Deg || f.kind == FK::Float) { // shown rounded: entered as it was, it stays exactly what it was
+        char was[24];
+        value(f, chan, was, sizeof(was));
+        if (strcmp(_edit, was) == 0) {
+            _mode = Mode::Browse;
+            return;
+        }
+    }
     switch (f.kind) {
     case FK::Text: {
         if (strlen(_edit) > (size_t)f.hi) {
@@ -1216,7 +1221,9 @@ bool Settings::input(Key k, char c, uint32_t now)
             }
         } else if ((k == Key::Next || k == Key::Prev) && f.kind == FK::Int) {
             // The wheel nudges numbers, which beats typing digits with Alt on this keyboard
-            long long v = strtoll(_edit, nullptr, 10) + (k == Key::Next ? 1 : -1);
+            long long v = strtoll(_edit, nullptr, 10); // at most LLONG_MAX, however much was typed
+            if (v <= f.hi)
+                v += k == Key::Next ? 1 : -1;
             if (v > f.hi)
                 v = f.hi;
             if (v < f.lo && !(f.zeroOk && v == 0))
