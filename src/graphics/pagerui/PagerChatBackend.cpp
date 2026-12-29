@@ -214,9 +214,11 @@ struct ResetWatcher {
 };
 ResetWatcher *resetWatcher;
 
+// Never in ham mode: the router refuses to encrypt there, so asking for it would fail the message
 bool sendsAsPki(const meshtastic_NodeInfoLite *node)
 {
-    return node && node->num != nodeDB->getNodeNum() && nodeInfoLiteHasUser(node) && node->public_key.size == 32;
+    return !owner.is_licensed && node && node->num != nodeDB->getNodeNum() && nodeInfoLiteHasUser(node) &&
+           node->public_key.size == 32;
 }
 
 EarlyReceipt *findEarly(uint32_t id)

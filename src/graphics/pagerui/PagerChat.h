@@ -169,7 +169,7 @@ class Chats
     int _index = 0, _top = 0; // row 0 is "new message", conversations follow
 
     // New message: pick a contact
-    static constexpr int MAX_CONTACTS = 96;
+    static constexpr int MAX_CONTACTS = 256; // the node database holds up to 250
     bool _picking = false;
     Contact _contacts[MAX_CONTACTS];
     int _contactCount = 0;

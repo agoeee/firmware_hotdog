@@ -816,7 +816,8 @@ class PagerUiThread : public concurrency::OSThread
             return 0;
         pagerChatReceived(*p);
         _app.model.unread = pagerChatStore().unreadTotal();
-        if (!isMutedForPacket(*p)) {
+        // With bell alerts on, a bell gets through a muted channel, as in the standard firmware
+        if (!isMutedForPacket(*p) || MeshService::isAlertPayload(*p)) {
             wake();
             pagerHapticMessage(p->to == nodeDB->getNodeNum(),
                                memchr(p->decoded.payload.bytes, '\a', p->decoded.payload.size) != nullptr);

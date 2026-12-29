@@ -27,6 +27,7 @@ static void shot(App &a, const char *name, uint32_t t)
 }
 struct Fake : ChatBackend {
     uint32_t nextId = 500, sent = 0;
+    bool crowded = false; // a full node database, not the five below
     char lastText[256] = "";
     Conversation lastTo{};
     uint32_t ourNum() override { return 0xBA5E; }
@@ -71,6 +72,14 @@ struct Fake : ChatBackend {
     {
         const char *names[] = {"Ridge Runner 3", "Fire Tower 2", "Mule Deer 6", "Summit Relay 4", "Trail Angel 5"};
         int n = 0;
+        for (; crowded && n < 250 && n < max; n++) {
+            out[n] = Contact{};
+            out[n].num = 0x2000 + n;
+            snprintf(out[n].shortName, sizeof(out[n].shortName), "N%03d", n);
+            snprintf(out[n].longName, sizeof(out[n].longName), "Node %03d", n);
+        }
+        if (crowded)
+            return n;
         for (int i = 0; i < 5 && n < max; i++, n++) {
             out[n] = Contact{};
             out[n].num = 0x1003 + i * 7;
@@ -137,6 +146,17 @@ int main()
     assert(chats.picking() && chats.contactsShown() == 5);
     a.input(Key::Back);
     assert(!chats.picking() && !chats.inChat());
+    // a full node database: every node is there, and typing finds the last one
+    fake.crowded = true;
+    a.input(Key::Press);
+    assert(chats.picking() && chats.contactsShown() == 250);
+    for (const char *s = "249"; *s; s++)
+        a.input(Key::Char, *s);
+    assert(chats.contactsShown() == 1);
+    a.input(Key::Cancel);
+    fake.crowded = false;
+    while (chats.picking())
+        a.input(Key::Back);
     // the last conversation stays selectable once drawn (row 0 is "new message")
     a.input(Key::Next);
     a.input(Key::Next);
