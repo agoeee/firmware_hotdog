@@ -664,6 +664,16 @@ void markHas(Staged &s, const Field &f, int chan)
         *((uint8_t *)&s + f.has + shift(f, chan)) = 1;
 }
 
+// Whether both hold the same value for a field (its own bit only; text up to its end)
+bool sameValue(const Staged &a, const Staged &b, const Field &f, int chan)
+{
+    if (f.kind == FK::Bit)
+        return ((getInt(a, f, chan) ^ getInt(b, f, chan)) & f.hi) == 0;
+    if (f.kind == FK::Text)
+        return strncmp((const char *)at(a, f, chan), (const char *)at(b, f, chan), f.size) == 0;
+    return memcmp(at(a, f, chan), at(b, f, chan), f.size) == 0;
+}
+
 float getFloat(const Staged &s, const Field &f, int chan)
 {
     float v;
@@ -1068,8 +1078,24 @@ bool Settings::offered(const Field &f, int32_t v) const
     return true;
 }
 
+// Says which edited setting the firmware refused or corrected, and what it has instead
+void Settings::sayRefused(const Field *first, int chan, int count, uint32_t now)
+{
+    char msg[sizeof(_notice.text)], more[16] = "", is[16];
+    if (count > 1)
+        snprintf(more, sizeof(more), " (+%d more)", count - 1);
+    if (_restarting) {
+        snprintf(msg, sizeof(msg), "not accepted: %.24s%s - restarting...", first->label, more);
+    } else {
+        value(*first, chan, is, sizeof(is)); // _staged is what the device has by now
+        snprintf(msg, sizeof(msg), "not accepted: %.24s is %s%s", first->label, is, more);
+    }
+    _notice.say(msg, now);
+}
+
 bool Settings::save(uint32_t now)
 {
+    _refused = false;
     if (!changes()) {
         _notice.say("nothing to save", now);
         return false;
@@ -1111,14 +1137,34 @@ bool Settings::save(uint32_t now)
         rebuild();
         return false;
     }
-    if (restarting) {
-        _restarting = true;
-        _notice.say("saved - MeshDog is restarting...", now);
-    } else {
-        _backend.load(*_live);
-        memcpy(_staged, _live, sizeof(Staged));
-        _notice.say("saved", now);
+    // The firmware refuses or corrects some values without a word (a region, radio settings, MQTT), so
+    // compare what it holds now with what was edited
+    Staged *device = fresh;
+    _backend.load(*device);
+    const Field *first = nullptr;
+    int firstChan = 0, count = 0;
+    for (int p = 0; p < P_COUNT; p++) {
+        const int chans = p == P_CHANNEL ? CHANNELS : 1;
+        for (int c = 0; c < chans; c++)
+            for (int i = 0; i < PAGES[p].count; i++) {
+                const Field &f = PAGES[p].fields[i];
+                if (!changed(f, c) || !rowVisible(f, c) || sameValue(*_staged, *_live, f, c) ||
+                    sameValue(*_staged, *device, f, c))
+                    continue;
+                if (!count++)
+                    first = &f, firstChan = c;
+            }
     }
+    _refused = count > 0;
+    _restarting = _restarting || restarting;
+    if (!restarting) {
+        memcpy(_live, device, sizeof(Staged));
+        memcpy(_staged, _live, sizeof(Staged));
+    }
+    if (_refused)
+        sayRefused(first, firstChan, count, now);
+    else
+        _notice.say(restarting ? "saved - MeshDog is restarting..." : "saved", now);
     rebuild();
     return true;
 }
@@ -1250,8 +1296,8 @@ bool Settings::input(Key k, char c, uint32_t now)
             const int choice = _pick[_pickIndex].value;
             if (_pickFor == PickFor::Exit && choice == 0) {
                 _mode = Mode::Browse;
-                if (save(now) && !_restarting)
-                    return false; // saved without a restart: leave; a failure stays to show why
+                if (save(now) && !_restarting && !_refused)
+                    return false; // saved without a restart: leave; anything refused stays to show why
             } else {
                 const bool leaving = _pickFor == PickFor::Exit && choice == 1;
                 pickChoice(now);

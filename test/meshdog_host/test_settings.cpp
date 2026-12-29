@@ -29,6 +29,7 @@ struct Fake : SettingsBackend {
     Staged device{};
     int applied = 0, actions = 0, lastAction = 0;
     uint32_t fired = 0; // every action id that reached the firmware
+    bool keepsRegion = false, restarts = true; // refuses a new region, as the firmware does for one it cannot use
     bool configChanged = false, channelChanged = false, ownerChanged = false;
     Fake()
     {
@@ -56,7 +57,9 @@ struct Fake : SettingsBackend {
         ownerChanged = memcmp(&live.owner, &st.owner, sizeof(st.owner)) != 0;
         channelChanged = memcmp(live.channel, st.channel, sizeof(st.channel)) != 0;
         memcpy(&device, &st, sizeof(device));
-        return configChanged || ownerChanged;
+        if (keepsRegion)
+            device.config.lora.region = live.config.lora.region;
+        return restarts && (configChanged || ownerChanged);
     }
     void action(int id) override
     {
@@ -319,6 +322,31 @@ int main()
         g.input(Key::Press); // Disabled
         assert(sk.changes() == 0);
         puts("safeguards ok");
+    }
+
+    // A value the firmware does not take is named, and leaving stays to show it
+    for (const bool restarts : {false, true}) {
+        Fake no;
+        no.keepsRegion = true;
+        no.restarts = restarts;
+        Settings s(no);
+        App d;
+        d.settings = &s;
+        d.input(Key::Press);
+        d.input(Key::Char, 's');
+        keys(d, Key::Next, 3);
+        d.input(Key::Press); // LoRa radio
+        d.input(Key::Press); // Region
+        keys(d, Key::Next, 2);
+        d.input(Key::Press);
+        assert(s.changes() == 1);
+        d.input(Key::Back);
+        d.input(Key::Back);  // exit prompt
+        d.input(Key::Press); // save
+        assert(no.applied == 1 && d.screen() == Screen::Settings);
+        assert(strstr(s.notice(), "not accepted: Region") && (strstr(s.notice(), "restarting") != nullptr) == restarts);
+        if (!restarts) // back to what the device has, nothing left to save
+            assert(s.changes() == 0 && s.staged().config.lora.region == meshtastic_Config_LoRaConfig_RegionCode_US);
     }
 
     // Large text

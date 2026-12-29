@@ -231,6 +231,7 @@ class Settings
     bool rowVisible(const Field &f, int chan) const;
     void value(const Field &f, int chan, char *buf, size_t n) const;
     bool changed(const Field &f, int chan) const;
+    void sayRefused(const Field *first, int chan, int count, uint32_t now);
 
     SettingsBackend &_backend;
     Staged _copies[4]; // what the device has, what is being edited, and two for saving
@@ -255,6 +256,7 @@ class Settings
     Notice _notice;
     mutable int _changes = -1; // cached count; -1 = count again
     bool _restarting = false;
+    bool _refused = false; // the last save came back with a value the firmware did not take as entered
 };
 
 } // namespace pagerui
