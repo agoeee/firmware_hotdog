@@ -5,6 +5,7 @@
 #include "FSCommon.h" // defines FSCom, which the check below needs (without it all of this compiled out)
 #include "PagerSd.h"
 #include <stdio.h>
+#include <string.h>
 
 #if defined(HAS_SDCARD) && defined(FSCom)
 #include "GPSStatus.h"
@@ -22,6 +23,7 @@ namespace
 {
 const char *const DIR = "/meshdog";
 const char *const BACKUP = "/meshdog/backup.proto";
+const char *const BACKUP_NEW = "/meshdog/backup.new"; // being written, until it has been checked
 const char *const CHATS = "/meshdog/chats.txt";
 const char *const COVERAGE = "/meshdog/coverage.csv";
 
@@ -73,6 +75,29 @@ template <class From, class To> bool copyFile(From &from, To &to)
             return false;
     return true;
 }
+
+// Whether two open files hold the same bytes; the caller holds the SPI lock
+template <class A, class B> bool sameContent(A &a, B &b)
+{
+    if (!a.size() || a.size() != b.size() || !a.seek(0) || !b.seek(0))
+        return false;
+    static uint8_t x[512], y[512];
+    size_t left = a.size();
+    while (left) {
+        const size_t n = left < sizeof(x) ? left : sizeof(x);
+        if (a.read(x, n) != n || b.read(y, n) != n || memcmp(x, y, n) != 0)
+            return false;
+        left -= n;
+    }
+    return true;
+}
+
+// FAT cannot rename over a file, so a power cut between removing the old backup and renaming the new one
+// leaves only the new one: put it in place. False if that fails. The caller holds the SPI lock.
+bool finishSwap()
+{
+    return SD.exists(BACKUP) || !SD.exists(BACKUP_NEW) || SD.rename(BACKUP_NEW, BACKUP);
+}
 } // namespace
 
 bool pagerSdBackup(char *note, size_t n)
@@ -87,13 +112,26 @@ bool pagerSdBackup(char *note, size_t n)
     concurrency::LockGuard g(spiLock);
     File in = FSCom.open(backupFileName, FILE_O_READ);
     SD.mkdir(DIR);
-    SD.remove(BACKUP);
-    File out = SD.open(BACKUP, FILE_WRITE);
-    const bool ok = in && out && copyFile(in, out);
+    // The backup already on the card stays until the new one is written and reads back the same
+    bool ok = in && finishSwap();
+    if (ok) {
+        File out = SD.open(BACKUP_NEW, FILE_WRITE);
+        ok = out && copyFile(in, out);
+        if (out)
+            out.close();
+    }
+    if (ok) {
+        File check = SD.open(BACKUP_NEW, FILE_READ);
+        ok = check && sameContent(in, check);
+        if (check)
+            check.close();
+    }
     if (in)
         in.close();
-    if (out)
-        out.close();
+    if (ok) {
+        SD.remove(BACKUP);
+        ok = SD.rename(BACKUP_NEW, BACKUP);
+    }
     snprintf(note, n, ok ? "saved to SD - it holds your keys, keep it safe" : "could not write the SD card");
     return ok;
 }
@@ -106,6 +144,7 @@ bool pagerSdRestore(char *note, size_t n)
     bool copied;
     {
         concurrency::LockGuard g(spiLock);
+        finishSwap();
         File in = SD.open(BACKUP, FILE_READ);
         if (!in) {
             snprintf(note, n, "no backup on the SD card");
