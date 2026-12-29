@@ -4,6 +4,7 @@
 
 #if defined(PAGER_UI)
 #include "PagerOta.h"
+#include "PagerOtaDate.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -35,6 +36,9 @@
 #ifndef MESHDOG_UPDATE_REPO
 #define MESHDOG_UPDATE_REPO "agoeee/firmware_hotdog"
 #endif
+#ifndef MESHDOG_COMMIT_TIME // set by the meshdog env from git
+#define MESHDOG_COMMIT_TIME 0
+#endif
 
 namespace
 {
@@ -44,6 +48,7 @@ volatile int percent = 0;
 char result[72] = "";
 char assetUrl[256] = "";
 char newVersion[48] = "";
+char newDate[24] = ""; // when the release's commit was made
 bool onlyCheck = false;
 char lastResult[72] = "";
 
@@ -138,6 +143,12 @@ bool findRelease()
                 snprintf(newVersion, sizeof(newVersion), "%.*s", (int)(e - t - 1), t + 1);
             }
         }
+        // "created_at": "2026-12-22T18:04:05Z", the release's own, which comes before its files'
+        newDate[0] = 0;
+        const char *d = strstr(body.buf, "\"created_at\"");
+        const char *files = strstr(body.buf, "\"assets\"");
+        if (d && (!files || d < files) && (d = strchr(d + 12, '"')))
+            snprintf(newDate, sizeof(newDate), "%.20s", d + 1);
         // Each "browser_download_url": "https://.../firmware-tlora-pager-meshdog-....bin"
         for (const char *p = body.buf; (p = strstr(p, "\"browser_download_url\"")) != nullptr; p++) {
             const char *s = strchr(p + 22, '"');
@@ -172,6 +183,13 @@ void run(void *)
     // The running version (e.g. 2.8.4.31d3496) is part of the release tag
     if (strstr(newVersion, optstr(APP_VERSION))) {
         snprintf(result, sizeof(result), "Device is up to date");
+        state = State::Done;
+        vTaskDelete(nullptr);
+        return;
+    }
+    // A test build made after the newest release: "updating" would put the older one back
+    if (!pagerui::releaseIsNewer(newDate, MESHDOG_COMMIT_TIME)) {
+        snprintf(result, sizeof(result), "Newer than the latest release");
         state = State::Done;
         vTaskDelete(nullptr);
         return;
