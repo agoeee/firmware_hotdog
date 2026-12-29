@@ -36,9 +36,9 @@ class HuntLog
     float floor = -17.5f; // decode limit for the spreading factor in use, dB
     // Coverage logging: while on, the firmware writes each packet with our GPS position to the SD card
     bool recording = false;
-    uint32_t logged = 0;      // rows written since recording started
-    bool waitingForFix = false; // the last packet came without a position to log it at
-    bool cardMissing = false;   // recording stopped because the card went away
+    uint32_t logged = 0;           // rows written since recording started
+    bool waitingForFix = false;    // the last packet came without a position to log it at
+    bool cardMissing = false;      // recording stopped because the card went away
     bool (*cardReady)() = nullptr; // set by the firmware: recording only starts with a card in
 
     void add(const HuntSample &s)
@@ -91,9 +91,9 @@ class Hunt
 
   private:
     bool matches(const HuntSample &s) const { return !_filter || s.tx == _filter; }
-    int heardNodes(uint8_t *out, int max) const;           // transmitters heard recently, newest first
-    uint32_t resolve(uint8_t tx) const;                    // a node number for a transmitter's low byte, 0 if unsure
-    void name(uint8_t tx, char *out, size_t n) const;      // its short name, or "..3f"
+    int heardNodes(uint8_t *out, int max) const;      // transmitters heard recently, newest first
+    uint32_t resolve(uint8_t tx) const;               // a node number for a transmitter's low byte, 0 if unsure
+    void name(uint8_t tx, char *out, size_t n) const; // its short name, or "..3f"
     void drawGraph(lgfx::LGFXBase &g, uint32_t now, int x, int y, int w, int h);
 
     HuntLog &_log;

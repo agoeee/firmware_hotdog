@@ -31,7 +31,10 @@ struct Fake : ChatBackend {
     Conversation lastTo{};
     uint32_t ourNum() override { return 0xBA5E; }
     uint32_t now() override { return 1764800000; }
-    void clock(uint32_t t, char *buf, size_t n) override { snprintf(buf, n, "%u:%02u", (unsigned)(t / 3600 % 12 + 1), (unsigned)(t / 60 % 60)); }
+    void clock(uint32_t t, char *buf, size_t n) override
+    {
+        snprintf(buf, n, "%u:%02u", (unsigned)(t / 3600 % 12 + 1), (unsigned)(t / 60 % 60));
+    }
     bool channelName(int i, char *buf, size_t n) override
     {
         if (i == 0)
@@ -110,7 +113,9 @@ int main()
     store.add(incoming(2, 0x1002, false, 0, "loud and clear from the fire tower", 1764790100));
     store.add(incoming(4, 0x1004, false, 1, "dinner at six", 1764795000));
     store.add(incoming(9, 0x1003, true, 0, "made it back down, thanks for the weather tip", 1764700000));
-    store.add(incoming(3, 0x1003, true, 0, "hey, are you heading up tomorrow? we could meet at the trailhead around seven if the weather holds", 1764799000));
+    store.add(incoming(3, 0x1003, true, 0,
+                       "hey, are you heading up tomorrow? we could meet at the trailhead around seven if the weather holds",
+                       1764799000));
     store.add(incoming(10, 0x1003, true, 0, "bring the big thermos", 1764799060));
     assert(store.unreadTotal() == 6);
 
@@ -186,6 +191,39 @@ int main()
     assert(strlen(chats.draft()) == TEXT_MAX);
     shot(a, "limit", 11000);
 
+    // a draft waits in its own conversation, and never turns up in another
+    chats.openConversation(Conversation{false, 0, 0});
+    assert(strlen(chats.draft()) == TEXT_MAX);
+    chats.openConversation(Conversation{true, 0x1003, 0});
+    assert(chats.draft()[0] == 0);
+
+    // the day divider follows the user's own midnight, not UTC's (six hours ahead here)
+    {
+        struct Behind : Fake {
+            int asked = 0;
+            void day(uint32_t t, char *buf, size_t n) override
+            {
+                asked++;
+                snprintf(buf, n, "day %u", (unsigned)((t - 6 * 3600) / 86400));
+            }
+        } behind;
+        const uint32_t midnightUtc = 1764806400; // 18:00 local
+        auto drawn = [&](uint32_t t1, uint32_t t2) {
+            ChatStore s;
+            s.add(incoming(1, 0x1001, false, 0, "before", t1));
+            s.add(incoming(2, 0x1001, false, 0, "after", t2));
+            Chats ch(s, behind);
+            ch.openConversation(Conversation{false, 0, 0});
+            behind.asked = 0;
+            c.fillScreen(0);
+            ch.draw(c, 1000);
+            return behind.asked;
+        };
+        // each comparison asks twice; each divider drawn asks once more
+        assert(drawn(midnightUtc - 300, midnightUtc + 300) == 3);                       // one evening: one divider
+        assert(drawn(midnightUtc + 6 * 3600 - 300, midnightUtc + 6 * 3600 + 300) == 4); // over local midnight: two
+    }
+
     // save and load keeps everything, and a message still sending is no longer waiting
     store.find(501, true)->status = MSG_SENDING;
     static uint8_t buf[200000];
@@ -196,7 +234,7 @@ int main()
     assert(back.count() == store.count());
     assert(strcmp(back.at(2).text, store.at(2).text) == 0);
     assert(back.find(501, true)->status == MSG_RELAYED);
-    {   // history saved by the first MeshDog builds (format 1, no generation) still loads
+    { // history saved by the first MeshDog builds (format 1, no generation) still loads
         static uint8_t v1[200000];
         memcpy(v1, buf, 9);
         v1[4] = 1;
@@ -204,9 +242,9 @@ int main()
         ChatStore older;
         assert(older.deserialize(v1, n - 4) && older.count() == store.count());
     }
-    assert(!back.deserialize(buf, n / 2));             // a cut-off file is refused
+    assert(!back.deserialize(buf, n / 2)); // a cut-off file is refused
     buf[0] ^= 0xFF;
-    assert(!back.deserialize(buf, n));                 // and a foreign one
+    assert(!back.deserialize(buf, n)); // and a foreign one
     // the store keeps the newest 300
     for (int i = 0; i < 400; i++)
         store.add(incoming(10000 + i, 0x2000, false, 0, "spam", 1764800000));
@@ -226,8 +264,8 @@ int main()
             for (int k = 0; k < changes; k++) {
                 const int r = rand() % 3;
                 if (r == 0)
-                    store.add(incoming(30000 + round * 10 + k, 0x4000 + rand() % 5, rand() % 2, rand() % 3,
-                                       "journal message", 1764900000 + round));
+                    store.add(incoming(30000 + round * 10 + k, 0x4000 + rand() % 5, rand() % 2, rand() % 3, "journal message",
+                                       1764900000 + round));
                 else if (r == 1 && store.count()) {
                     ChatMsg &m = store.at(rand() % store.count());
                     m.status = MSG_DELIVERED;
@@ -310,7 +348,8 @@ int main()
         else
             a.input(k, "abc xyz!"[rand() % 8]);
         if (i % 50 == 0)
-            store.add(incoming(20000 + i, 0x3000 + rand() % 60, rand() % 2, rand() % 2, "random message for the fuzz", 1764800000));
+            store.add(
+                incoming(20000 + i, 0x3000 + rand() % 60, rand() % 2, rand() % 2, "random message for the fuzz", 1764800000));
         if (i % 11 == 0) {
             a.tick(20000 + i * 13);
             a.drawFrame(c);

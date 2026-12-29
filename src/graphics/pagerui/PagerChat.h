@@ -82,10 +82,10 @@ class ChatStore
     void nextGeneration() { _gen++; }
     static constexpr size_t JOURNAL_HEADER = 5;
     void journalHeader(uint8_t *buf) const; // starts every journal file
-    size_t unsavedSize() const;              // bytes journal() would write
+    size_t unsavedSize() const;             // bytes journal() would write
     size_t journal(uint8_t *buf, size_t n) const;
     size_t replay(const uint8_t *buf, size_t n); // a whole journal file; returns the bytes it could use
-    void markSaved(); // after journal() or serialize() reached flash
+    void markSaved();                            // after journal() or serialize() reached flash
 
   private:
     ChatMsg *same(const ChatMsg &m); // the stored copy of m, matched on what never changes
@@ -181,6 +181,7 @@ class Chats
     Conversation _cur{};
     int _scroll = 0; // messages hidden below the bottom, for reading back
     char _draft[TEXT_MAX + 1] = "";
+    Conversation _draftFor{};         // who _draft was typed to
     int16_t _visible[ChatStore::CAP]; // the open conversation's messages, rebuilt each frame
 
     Notice _notice;

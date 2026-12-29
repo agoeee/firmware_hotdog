@@ -9,8 +9,8 @@
 #include "MeshService.h"
 #include "NodeDB.h"
 #include "PagerChatBackend.h"
-#include "PagerSd.h"
 #include "PagerNodesBackend.h"
+#include "PagerSd.h"
 #include "PagerSettingsChoices.h"
 #include "SPILock.h"
 #include "SafeFile.h"
@@ -305,7 +305,8 @@ class FirmwareChats : public pagerui::ChatBackend
         for (int i = 1; i < count; i++) {
             const pagerui::Contact c = out[i];
             int j = i - 1;
-            while (j >= 0 && (out[j].favorite < c.favorite || (out[j].favorite == c.favorite && out[j].lastHeard < c.lastHeard))) {
+            while (j >= 0 &&
+                   (out[j].favorite < c.favorite || (out[j].favorite == c.favorite && out[j].lastHeard < c.lastHeard))) {
                 out[j + 1] = out[j];
                 j--;
             }
@@ -463,7 +464,9 @@ void save()
         concurrency::LockGuard g(spiLock);
         haveHistory = FSCom.exists(HISTORY_FILE);
     }
-    const bool ok = haveHistory && journalSize + store->unsavedSize() <= JOURNAL_MAX ? saveChanges() : saveAll();
+    const bool ok = haveHistory && journalSize + pagerui::ChatStore::JOURNAL_HEADER + store->unsavedSize() <= JOURNAL_MAX
+                        ? saveChanges()
+                        : saveAll();
     saves++;
     if (ok) {
         store->markSaved();
@@ -528,8 +531,10 @@ void pagerChatService(uint32_t nowMs)
         changedVersion = store->version();
         changedAt = nowMs;
     }
-    if (savedVersion != changedVersion && nowMs - changedAt >= SAVE_AFTER_MS)
+    if (savedVersion != changedVersion && nowMs - changedAt >= SAVE_AFTER_MS) {
         save();
+        changedAt = nowMs; // a save that failed waits its turn again instead of hammering the flash
+    }
 }
 
 void pagerChatStopSaving()

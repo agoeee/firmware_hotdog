@@ -9,21 +9,21 @@
 #include "NodeDB.h"
 #include "PagerAdmin.h"
 #include "PagerChatBackend.h"
-#include "PagerTheme.h"
 #include "PagerNfc.h"
 #include "PagerOta.h"
 #include "PagerSd.h"
+#include "PagerTheme.h"
 #include "PagerUi.h"
 #include "Power.h"
-#include "input/cardKbI2cImpl.h"
 #include "PowerStatus.h"
 #include "SPILock.h"
 #include "SafeFile.h"
 #include "airtime.h"
-#include "mesh/RadioLibInterface.h"
 #include "gps/RTC.h"
+#include "input/cardKbI2cImpl.h"
 #include "main.h"
 #include "mesh-pb-constants.h"
+#include "mesh/RadioLibInterface.h"
 #include <esp_random.h>
 #if HAS_WIFI
 #include <WiFi.h>
@@ -266,8 +266,7 @@ class FirmwareSettings : public pagerui::SettingsBackend
         case pagerui::INFO_DIAG_RADIO: // packets the radio decoded, failed checks, sent
             if (RadioLibInterface::instance)
                 snprintf(buf, n, "rx %lu  bad %lu  tx %lu", (unsigned long)RadioLibInterface::instance->rxGood,
-                         (unsigned long)RadioLibInterface::instance->rxBad,
-                         (unsigned long)RadioLibInterface::instance->txGood);
+                         (unsigned long)RadioLibInterface::instance->rxBad, (unsigned long)RadioLibInterface::instance->txGood);
             else
                 snprintf(buf, n, "radio not running");
             break;

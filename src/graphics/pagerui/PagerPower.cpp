@@ -5,6 +5,7 @@
 #include "PagerPower.h"
 #include "input/cardKbI2cImpl.h"
 #include "main.h"
+#include "modules/ExternalNotificationModule.h"
 #include <Arduino.h>
 #if HAS_WIFI
 #include "mesh/wifi/WiFiAPClient.h"
@@ -37,16 +38,18 @@ void pagerPowerScreen(bool lit, bool recheck)
         setCpuFrequencyMhz(mhz);
 }
 
-void pagerHapticMessage(bool dm)
+void pagerHapticMessage(bool dm, bool bell)
 {
 #ifdef HAS_DRV2605
     const auto mode = config.device.buzzer_mode;
     const bool allowed = mode == meshtastic_Config_DeviceConfig_BuzzerMode_ALL_ENABLED ||
                          mode == meshtastic_Config_DeviceConfig_BuzzerMode_NOTIFICATIONS_ONLY ||
                          (mode == meshtastic_Config_DeviceConfig_BuzzerMode_DIRECT_MSG_ONLY && dm);
-    // External notifications set to vibrate already buzz for messages; once is enough
+    // External notifications already buzz for the messages they are set to vibrate for; once is enough.
+    // The mute shortcut silences them, and this with them.
     const auto &ext = moduleConfig.external_notification;
-    if (!allowed || (ext.enabled && (ext.alert_message_vibra || ext.alert_bell_vibra)))
+    const bool muted = externalNotificationModule && externalNotificationModule->getMute();
+    if (!allowed || muted || (ext.enabled && (ext.alert_message_vibra || (ext.alert_bell_vibra && bell))))
         return;
     drv.setWaveform(0, 14);        // strong buzz
     drv.setWaveform(1, 0x80 | 15); // 150 ms pause
@@ -54,7 +57,7 @@ void pagerHapticMessage(bool dm)
     drv.setWaveform(3, 0);
     drv.go();
 #else
-    (void)dm;
+    (void)dm, (void)bell;
 #endif
 }
 #endif

@@ -39,7 +39,7 @@ class MapView
     void draw(lgfx::LGFXBase &g, uint32_t now);
     bool animating(uint32_t now) const { return _pending > 0; }
     void reloadTiles() { _viewZ = -1; } // new tiles on the card: draw them again
-    uint32_t takeNodeRequest() // a node whose details the user asked for, once
+    uint32_t takeNodeRequest()          // a node whose details the user asked for, once
     {
         const uint32_t n = _request;
         _request = 0;
@@ -56,10 +56,10 @@ class MapView
         uint32_t num;
         int32_t lat, lon;
         char shortName[5];
-        bool fav;
     };
     void refresh(uint32_t now);
     void centerOn(int32_t lat, int32_t lon);
+    void keepOnWorld();                                                   // round the date line, and no further than the poles
     void project(int32_t lat, int32_t lon, double &px, double &py) const; // world pixels at _z
     void toScreen(int32_t lat, int32_t lon, int &x, int &y) const;
     void renderTiles();

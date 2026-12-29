@@ -1,5 +1,6 @@
 #if defined(PAGER_UI)
 #include "PagerNodes.h"
+#include "PagerGps.h"
 #include "PagerSettingsChoices.h"
 #include "PagerUiDraw.h"
 #include <ctype.h>
@@ -29,18 +30,12 @@ template <size_t N> const char *lookup(const Choice (&t)[N], int v)
     return lookup(t, N, v);
 }
 
-const char *compass(float bearing)
-{
-    static const char *const pts[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-    return pts[(int)((bearing + 22.5f) / 45.0f) & 7];
-}
-
 } // namespace
 
 void distanceBearing(int32_t lat1, int32_t lon1, int32_t lat2, int32_t lon2, float &metres, float &bearing)
 {
     const double k = M_PI / 180 / 1e7;
-    const double p1 = lat1 * k, p2 = lat2 * k, dl = (double)(lon2 - lon1) * k;
+    const double p1 = lat1 * k, p2 = lat2 * k, dl = ((double)lon2 - lon1) * k; // an int would overflow across the date line
     const double a = sin((p2 - p1) / 2) * sin((p2 - p1) / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2);
     metres = (float)(6371000.0 * 2 * atan2(sqrt(a), sqrt(1 - a)));
     const double y = sin(dl) * cos(p2), x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl);
@@ -97,8 +92,8 @@ void Nodes::refresh(uint32_t now)
 {
     _refreshedAt = now;
     _refreshed = true;
-    const bool onScan = _refreshed && _index == 0;
-    const uint32_t keep = _count && _index > 0 && _index <= _count ? _nums[_index - 1] : 0;
+    const bool onScan = _index == 0 && _count; // with no nodes listed it is only where the selection had to go
+    const uint32_t keep = selectedNode();
     const uint32_t t = _backend.now();
     uint32_t *heard = _heard;
     uint8_t *fav = _fav;
@@ -202,7 +197,7 @@ int Nodes::detailRows(const NodeInfo &n, char labels[][24], char values[][64], i
             float m, bearing;
             distanceBearing(mlat, mlon, n.lat, n.lon, m, bearing);
             distanceText(m, imp, b, sizeof(b));
-            row("Distance", false, "%s %s (%.0f deg)", b, compass(bearing), bearing);
+            row("Distance", false, "%s %s (%.0f deg)", b, compassPoint(bearing), bearing);
         }
     } else {
         row("Position", false, "%s", "not shared");

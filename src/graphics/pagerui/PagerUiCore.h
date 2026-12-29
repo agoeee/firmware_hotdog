@@ -26,9 +26,9 @@ struct Model {
     int signal = -1;         // bars 1-4, -1 nothing heard lately
     int8_t hour = -1;        // local hour 0-23, -1 if the time is unknown (shows night)
     bool charging = false;
-    bool usb = false;                 // on a charger or a computer
-    uint16_t minutesLeft = 0xFFFF;    // on battery, from the fuel gauge; 0xFFFF unknown
-    uint16_t minutesToFull = 0xFFFF;  // while charging; 0xFFFF unknown
+    bool usb = false;                // on a charger or a computer
+    uint16_t minutesLeft = 0xFFFF;   // on battery, from the fuel gauge; 0xFFFF unknown
+    uint16_t minutesToFull = 0xFFFF; // while charging; 0xFFFF unknown
     bool gpsFix = false;
     bool btConnected = false;
     bool wifiConnected = false;

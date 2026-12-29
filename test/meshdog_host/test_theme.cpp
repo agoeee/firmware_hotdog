@@ -1,8 +1,8 @@
+#include "Mamba.h"
 #include "PagerSettings.h"
 #include "PagerTheme.h"
-#include "Mamba.h"
-#include "Wubb.h"
 #include "PagerUiDraw.h"
+#include "Wubb.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

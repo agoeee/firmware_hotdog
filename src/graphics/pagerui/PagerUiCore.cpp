@@ -11,7 +11,6 @@
 #include "PagerUiDraw.h"
 #include <ctype.h>
 #include <math.h>
-#include <string.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -324,8 +323,7 @@ void App::drawLock(lgfx::LGFXBase &g)
         g.fillRect(0, 18, WIDTH, ground - 18, rgb(g, th.daySky));
         for (int i = 0; i < 8; i++) {
             const float a = i * 0.785398f;
-            g.drawWideLine(404 + cosf(a) * 20, 46 + sinf(a) * 20, 404 + cosf(a) * 27, 46 + sinf(a) * 27, 1.5f,
-                           rgb(g, ACCENT));
+            g.drawWideLine(404 + cosf(a) * 20, 46 + sinf(a) * 20, 404 + cosf(a) * 27, 46 + sinf(a) * 27, 1.5f, rgb(g, ACCENT));
         }
         g.fillCircle(404, 46, 15, rgb(g, ACCENT));
         const int drift = (int)((_now / 400) % (WIDTH + 120)); // clouds move slowly across

@@ -39,12 +39,12 @@ void Gps::draw(lgfx::LGFXBase &g, uint32_t now)
     GpsInfo i;
     _backend.read(i);
     text(g, "GPS", 8, 22, ACCENT);
-    const char *state = !i.present && !i.fixed  ? "no receiver found"
-                        : i.fixed               ? "fixed position"
-                        : !i.enabled            ? "off"
-                        : !i.fix                ? "searching..."
-                        : i.fixType == 2        ? "2D fix"
-                                                : "3D fix";
+    const char *state = !i.present && !i.fixed ? "no receiver found"
+                        : i.fixed              ? "fixed position"
+                        : !i.enabled           ? "off"
+                        : !i.fix               ? "searching..."
+                        : i.fixType == 2       ? "2D fix"
+                                               : "3D fix";
     text(g, state, WIDTH - 8, 22, i.fix || i.fixed ? ACCENT : AMBER, &fonts::Font2, lgfx::textdatum_t::top_right);
     g.drawFastHLine(0, 42, WIDTH, rgb(g, LINE));
 
